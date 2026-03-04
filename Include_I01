@@ -1,0 +1,564 @@
+*&---------------------------------------------------------------------*
+*& Include          YFA25SAP24_BUG_TRACKING_I01
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Module  UCOMM_1000  INPUT
+*&---------------------------------------------------------------------*
+*       LOG BUG SCREEN
+*----------------------------------------------------------------------*
+MODULE ucomm_1000 INPUT.
+  CASE scr_okcode0.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE PROGRAM.
+
+    WHEN 'BUG_REPORT'.
+      PERFORM download_bug_template.
+
+    WHEN 'SM_BUG'.
+      PERFORM create_bug_header.
+
+    WHEN 'VIEW_ALL'.
+      PERFORM reset_header.
+      CALL SCREEN 1001.
+
+    WHEN 'CREATE_PRJ'.
+      PERFORM check_valid_pm.
+      CALL SCREEN 1003.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+
+  ENDCASE.
+  CLEAR scr_okcode0.
+ENDMODULE.
+
+MODULE ucomm_1001 INPUT.
+
+  CLEAR gs_pick_header.
+  CASE scr_okcode1.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE PROGRAM.
+
+    WHEN 'NEW_TICKET'.
+      CLEAR: gv_upl,
+             gv_fpath.
+      CALL SCREEN 1000.
+
+    WHEN 'PM_Screen'.
+      CALL SCREEN 1005.
+
+    WHEN 'FILT'.
+      PERFORM filter_ticket.
+      CALL METHOD go_head_grid->refresh_table_display
+        EXPORTING
+          is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+    WHEN 'RESET'.
+      PERFORM reset_header.
+      CALL METHOD go_head_grid->refresh_table_display
+        EXPORTING
+          is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+    WHEN 'ASSIGN_DEV'.
+      CALL SCREEN 1005.
+
+    WHEN 'VIEW_ASSIG'.
+      CALL SCREEN 1006.
+
+    WHEN 'CREATE_PRJ'.
+      PERFORM check_valid_pm.
+      CALL SCREEN 1003.
+
+    WHEN 'VIEW_PRJ'.
+      CALL SCREEN 1008.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+
+  ENDCASE.
+
+  CLEAR scr_okcode1.
+ENDMODULE.
+
+MODULE ucomm_1002 INPUT.
+  DATA: lv_answer TYPE c,
+        lt_fields TYPE TABLE OF sval,
+        ls_field  TYPE sval.
+
+  CLEAR gs_pick_item.
+  CASE scr_okcode2.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE PROGRAM.
+
+    WHEN 'NEW_TICKET'.
+      CLEAR: gv_upl,
+             gv_fpath.
+      CALL SCREEN 1000.
+
+    WHEN 'VIEW_ALL'.
+      PERFORM reset_header.
+      CALL SCREEN 1001.
+
+    WHEN 'VIEW_PRJ'.
+      CALL SCREEN 1008.
+
+    WHEN 'APPR'.
+      IF gs_pick_header-status NE 'RETEST'.
+        MESSAGE s007(z_bug_message) DISPLAY LIKE 'E'.
+        LEAVE SCREEN.
+      ENDIF.
+      CLEAR: gv_note, lt_fields, ls_field.
+
+      ls_field-tabname    = 'ZTB_BUG_BACKLOG'.
+      ls_field-fieldname  = 'TKT_COMMENT'.
+      ls_field-fieldtext  = 'Note'.
+      APPEND ls_field TO lt_fields.
+
+      CALL FUNCTION 'POPUP_GET_VALUES'
+        EXPORTING
+          popup_title = text-001
+        TABLES
+          fields      = lt_fields
+        EXCEPTIONS
+          OTHERS      = 1.
+
+      IF sy-subrc = 0.
+        READ TABLE lt_fields INTO ls_field INDEX 1.
+        gv_note = ls_field-value.
+        PERFORM complete_ticket USING gs_pick_header.
+      ENDIF.
+
+    WHEN 'DENY'.
+      IF gs_pick_header-status NE 'RETEST'.
+        MESSAGE s007(z_bug_message) DISPLAY LIKE 'E'.
+        RETURN.
+      ENDIF.
+      CALL SCREEN 1004 STARTING AT 2 2.
+
+    WHEN 'CLOSE'.
+      CLEAR: gv_note, lt_fields, ls_field.
+
+      ls_field-tabname    = 'ZTB_BUG_BACKLOG'.
+      ls_field-fieldname  = 'TKT_COMMENT'.
+      ls_field-fieldtext  = 'Note'.
+      APPEND ls_field TO lt_fields.
+
+      DATA(lv_returncode) = 'A'.
+      CALL FUNCTION 'POPUP_GET_VALUES'
+        EXPORTING
+          popup_title = text-002
+        IMPORTING
+          returncode  = lv_returncode
+        TABLES
+          fields      = lt_fields
+        EXCEPTIONS
+          OTHERS      = 1.
+
+      IF sy-subrc = 0 AND lv_returncode = ' '.
+        READ TABLE lt_fields INTO ls_field INDEX 1.
+        gv_note = ls_field-value.
+        PERFORM close_ticket USING gs_pick_header.
+      ELSEIF lv_returncode = 'A'.
+        LEAVE SCREEN.
+      ENDIF.
+
+    WHEN 'FIXING'.
+      PERFORM start_fixing USING gs_pick_header.
+
+    WHEN 'RETEST'.
+      PERFORM start_retest USING gs_pick_header.
+
+    WHEN 'SM_EVD'.
+
+      IF gs_pick_header-status NE 'PROGRESS'.
+        MESSAGE s007(z_bug_message) DISPLAY LIKE 'E'.
+      ELSE.
+        CALL SCREEN 1004 STARTING AT 2 2.
+      ENDIF.
+
+    WHEN 'VIEW_PERF'.
+      CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+        EXPORTING
+          tcode = 'zbtracking_perform'.
+      IF sy-subrc <> 0.
+        MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+      ENDIF.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+  ENDCASE.
+  PERFORM reset_pick.
+  LEAVE TO SCREEN sy-dynnr.
+  CLEAR scr_okcode2.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*&      Module  UCOMM_1003  INPUT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+MODULE ucomm_1003 INPUT.
+  CASE scr_okcode3.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE PROGRAM.
+
+    WHEN 'SM_PRJ'.
+      PERFORM create_project.
+
+    WHEN 'VIEW_PRJ'.
+      CALL SCREEN 1008.
+
+     WHEN 'VIEW_PERF'.
+      CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+        EXPORTING
+          tcode = 'zbtracking_perform'.
+      IF sy-subrc <> 0.
+        MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+      ENDIF.
+
+    WHEN 'VIEW_BLOG'.
+      CALL SCREEN 1009.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+  ENDCASE.
+
+  CLEAR scr_okcode3.
+ENDMODULE.
+
+MODULE ucomm_1004 INPUT.
+  CASE scr_okcode4.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE TO SCREEN 0.
+    WHEN 'FIX_REPORT'.
+      PERFORM download_fix_template.
+    WHEN 'BUG_REPORT'.
+      PERFORM download_bug_template.
+    WHEN 'SM_BUG'.
+      IF gs_pick_header-status = 'PROGRESS'.
+        PERFORM response_cycle USING gv_dtl_desc
+                                     gv_upl
+                                     gv_fpath
+                                     gv_dtl_fbk
+                                     gs_pick_header-ticket_id.
+      ELSEIF gs_pick_header-status = 'RETEST' .
+        PERFORM deny_cycle USING gv_dtl_desc
+                                 gv_upl
+                                 gv_fpath
+                                 gv_dtl_fbk
+                                 gs_pick_header-ticket_id.
+      ENDIF.
+      PERFORM refresh_alv_item.
+      PERFORM clear_cycle_fields.
+      LEAVE TO SCREEN 0.
+  ENDCASE.
+  CLEAR scr_okcode4.
+ENDMODULE.
+
+MODULE sh_upload INPUT.
+  PERFORM get_file_path CHANGING gv_upl
+                                 gv_fpath.
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*&      Module  UCOMM_1005  INPUT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+MODULE ucomm_1005 INPUT.
+
+  CASE scr_okcode5.
+
+*    WHEN 'EDIT_MODE'.
+*      " ##o tr#ng thái edit
+*      gv_edit_mode = boolc( gv_edit_mode = abap_false ).
+*
+*      PERFORM build_pm_fieldcat.
+*
+*      CALL METHOD go_pm_grid->set_table_for_first_display
+*        EXPORTING
+*          is_layout       = gs_pm_layout
+*        CHANGING
+*          it_outtab       = gt_pm_header
+*          it_fieldcatalog = gt_pm_fcat.
+*
+*      " Thông báo tr#ng thái cho ng##i dùng
+*      IF gv_edit_mode = abap_true.
+*        MESSAGE 'Ch# ## ch#nh s#a Assigned To #ã ###c B#T' TYPE 'S'.
+*      ELSE.
+*        MESSAGE 'Ch# ## ch#nh s#a Assigned To #ã ###c T#T' TYPE 'S'.
+*      ENDIF.
+*
+*      " ##ng ký l#i F4 (##m b#o F4 v#n ho#t ##ng khi b#t edit)
+*      CALL METHOD go_pm_grid->register_f4_for_fields
+*        EXPORTING
+*          it_f4 = VALUE lvc_t_f4( ( fieldname = 'ASSIGNED_TO'
+*                                    register  = 'X'
+*                                    getbefore = 'X'
+*                                    chngeafter = 'X' ) ).
+
+
+    WHEN 'SAVE'.
+
+      CALL METHOD go_pm_grid->check_changed_data.
+      PERFORM save_assigned_data_pm.
+      CALL METHOD go_pm_grid->refresh_table_display
+        EXPORTING
+          is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+    WHEN 'PRINT_SF'.
+
+      PERFORM print_ticket.
+
+    WHEN 'BACK' OR 'EXIT' OR 'CANC'.
+
+      LEAVE TO SCREEN 0.
+
+    WHEN 'VIEW_ALL'.
+      PERFORM reset_header.
+      CALL SCREEN 1001.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+
+    WHEN OTHERS.
+
+  ENDCASE.
+
+  CLEAR scr_okcode5.
+
+ENDMODULE.
+
+MODULE ucomm_1006 INPUT.
+  CASE scr_okcode6.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'VIEW_ALL'.
+      PERFORM reset_header.
+      CALL SCREEN 1001.
+
+    WHEN 'VIEW_BLOG'.
+      CALL SCREEN 1009.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+
+  ENDCASE.
+  CLEAR scr_okcode6.
+ENDMODULE.
+
+MODULE ucomm_1007 INPUT.
+  CASE scr_okcode7.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+    WHEN 'EXIT' OR 'CANC'.
+      LEAVE TO SCREEN 0.
+    WHEN 'REJECT'.
+      gv_reject_flag = abap_true.
+      LEAVE TO SCREEN 0.
+    WHEN 'CANCEL'.
+      gv_reject_flag = abap_false.
+      LEAVE TO SCREEN 0.
+  ENDCASE.
+  CLEAR scr_okcode7.
+ENDMODULE.
+
+MODULE ucomm_1008 INPUT.
+  DATA: lv_changed TYPE char01.
+  CASE scr_okcode8.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'CANC' OR 'EXIT'.
+      LEAVE PROGRAM.
+
+    WHEN 'CREATE_PRJ'.
+      PERFORM check_valid_pm.
+      CALL SCREEN 1003.
+
+    WHEN 'VIEW_BLOG'.
+      CALL SCREEN 1009.
+
+    WHEN 'VIEW_PERF'.
+      CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+        EXPORTING
+          tcode = 'zbtracking_perform'.
+      IF sy-subrc <> 0.
+        MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+      ENDIF.
+    WHEN 'S_TEAM'.
+      PERFORM refresh_alv_team.
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+
+*    WHEN 'CHANGE'.
+*      IF gv_editable = 'X' OR gv_editable IS INITIAL.
+*        gv_editable = ' '.
+*      ELSE.
+*        gv_editable = 'X'.
+*      ENDIF.
+*
+*      " Force check of any pending changes before toggling
+*      go_prj_grid->check_changed_data( IMPORTING e_valid = lv_changed ).
+*
+*      " Update field catalog for non-key fields
+*      LOOP AT gt_prj_fcat ASSIGNING FIELD-SYMBOL(<fs_fcat>).
+*        IF <fs_fcat>-fieldname <> 'PROJECT_ID'.  " Keep PROJECT_ID read-only
+*          <fs_fcat>-edit = gv_edit_mode.
+*        ENDIF.
+*      ENDLOOP.
+*
+*      " Apply updated field catalog
+*      go_prj_grid->set_frontend_fieldcatalog( it_fieldcatalog = gt_prj_fcat ).
+*
+*      " Set grid ready for input based on mode
+*      go_prj_grid->set_ready_for_input( i_ready_for_input = COND #( WHEN gv_editable = 'X' THEN 1 ELSE 0 ) ).
+*      " Refresh display to apply changes
+*      go_prj_grid->refresh_table_display( is_stable = VALUE #( row = 'X' col = 'X' ) ).  " Stable to keep scroll position
+  ENDCASE.
+  CLEAR scr_okcode8.
+ENDMODULE.
+
+MODULE ucomm_1009 INPUT.
+  CASE scr_okcode9.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'CANC' OR 'EXIT'.
+      LEAVE PROGRAM.
+
+    WHEN 'BL_SEARCH'.
+      DATA lv_flag9 TYPE boolean VALUE abap_false.
+
+      IF ztb_bug_backlog-project_id IS INITIAL.
+        MESSAGE s010(z_bug_message) DISPLAY LIKE 'E'.
+        LEAVE SCREEN.
+      ENDIF.
+      PERFORM check_pjexist USING ztb_bug_backlog-project_id
+                         CHANGING lv_flag9.
+      IF lv_flag9 = abap_false.
+        MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+        LEAVE SCREEN.
+      ELSE.
+        PERFORM refresh_alv_backlog.
+      ENDIF.
+
+    WHEN 'BL_RESET'.
+      CLEAR: ztb_bug_backlog-project_id,
+             gt_backlog.
+      CALL METHOD go_blog_grid->refresh_table_display
+        EXPORTING
+          is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+    WHEN 'VIEW_PRJ'.
+      CALL SCREEN 1008.
+
+    WHEN 'VIEW_PERF'.
+      CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+        EXPORTING
+          tcode = 'zbtracking_perform'.
+      IF sy-subrc <> 0.
+        MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+      ENDIF.
+
+    WHEN 'HOME'.
+      CLEAR ZTB_BUG_PROJECT-PROJECT_ID.
+      CALL SCREEN 1010.
+
+  ENDCASE.
+  CLEAR scr_okcode9.
+ENDMODULE.
+
+
+*&---------------------------------------------------------------------*
+*&      Module  SH_LINKED_WITEM  INPUT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+MODULE sh_linked_witem INPUT.
+    DATA lv_flag TYPE boolean VALUE abap_false.
+    PERFORM check_pjexist USING ztb_bug_project-project_id
+                       CHANGING lv_flag.
+    IF lv_flag = abap_true.
+      PERFORM get_pjticket USING ztb_bug_project-project_id
+                        CHANGING gt_f4_link.
+
+      PERFORM show_f4 CHANGING ztb_bug_header-linked_work_item.
+    ELSE.
+      MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+    ENDIF.
+ENDMODULE.
+
+MODULE ucomm_1010 INPUT.
+  CASE scr_okcode10.
+    WHEN 'BACK'.
+      LEAVE TO SCREEN 0.
+
+    WHEN 'CANC' OR 'EXIT'.
+      LEAVE PROGRAM.
+
+    WHEN 'EXE'.
+      DATA lv_flag10 TYPE boolean VALUE abap_false.
+
+      IF ztb_bug_project-project_id IS INITIAL.
+        MESSAGE s049(z_bug_message) DISPLAY LIKE 'E'.
+      ELSE.
+        PERFORM check_role_auth USING ztb_bug_project-project_id
+                                    sy-uname
+                           CHANGING lv_flag10.
+        IF lv_flag10 = abap_true.
+          inp_prj_id                 = ztb_bug_project-project_id.
+          ztb_bug_backlog-project_id = ztb_bug_project-project_id.
+          ZTB_BUG_HEADER-PROJECT_ID  = ztb_bug_project-project_id.
+          PERFORM scr_controller.
+        ELSE.
+          MESSAGE s060(z_bug_message) DISPLAY LIKE 'E'.
+        ENDIF.
+      ENDIF.
+
+    WHEN 'CREATE_PRJ'.
+      PERFORM check_valid_pm.
+      CALL SCREEN 1003.
+
+    WHEN 'VIEW_PRJ'.
+      CALL SCREEN 1008.
+
+    WHEN 'VIEW_PERF'.
+      CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+        EXPORTING
+          tcode = 'zbtracking_perform'.
+      IF sy-subrc <> 0.
+        MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+      ENDIF.
+
+    WHEN 'VIEW_BLOG'.
+      CALL SCREEN 1009.
+
+  ENDCASE.
+  CLEAR scr_okcode10.
+ENDMODULE.

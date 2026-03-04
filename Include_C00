@@ -1,0 +1,577 @@
+*&---------------------------------------------------------------------*
+*& Include          YFA25SAP24_BUG_TRACKING_C00
+*&---------------------------------------------------------------------*
+
+CLASS lcl_alv_bug_header DEFINITION FINAL.
+  PUBLIC SECTION.
+    METHODS:
+      constructor
+        IMPORTING iv_container_name TYPE scrfname
+                  it_bug_header     TYPE REF TO data,
+      on_double_click
+        FOR EVENT double_click OF cl_gui_alv_grid
+        IMPORTING e_row e_column,
+
+      on_toolbar
+        FOR EVENT toolbar OF cl_gui_alv_grid
+        IMPORTING e_object e_interactive,
+
+      on_user_command
+        FOR EVENT user_command OF cl_gui_alv_grid
+        IMPORTING e_ucomm,
+
+      on_f4
+        FOR EVENT onf4 OF cl_gui_alv_grid
+        IMPORTING e_fieldname es_row_no er_event_data.
+
+  PRIVATE SECTION.
+    DATA: mv_container_name TYPE scrfname,
+          mt_header         TYPE REF TO data.
+ENDCLASS.
+
+CLASS lcl_alv_bug_header IMPLEMENTATION.
+
+  METHOD constructor.
+    mv_container_name = iv_container_name.
+    mt_header = it_bug_header.
+  ENDMETHOD.
+
+  METHOD on_double_click.
+
+    IF e_row-index IS INITIAL OR e_row-index <= 0.
+      RETURN.
+    ENDIF.
+
+    FIELD-SYMBOLS <lt_data> TYPE STANDARD TABLE.
+    FIELD-SYMBOLS <ls_row>  TYPE any.
+
+    ASSIGN mt_header->* TO <lt_data>.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+
+    READ TABLE <lt_data> ASSIGNING <ls_row> INDEX e_row-index.
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+
+    " Now <ls_row> contains ANY structure — so assign it to your global variable
+    MOVE-CORRESPONDING <ls_row> TO gs_pick_header.
+
+    PERFORM get_item_from_header USING gs_pick_header.
+
+    CALL SCREEN 1002.
+
+  ENDMETHOD.
+
+  METHOD on_toolbar.
+    DATA: ls_button  TYPE stb_button.
+    "adding a seperate line before the custom button
+    CLEAR ls_button.
+    ls_button-butn_type = 3.
+    APPEND ls_button TO e_object->mt_toolbar.
+
+    CLEAR ls_button.
+    ls_button-function  = 'REFRESH'.
+    ls_button-icon      = icon_refresh.
+    ls_button-quickinfo = 'Refresh Data'.
+    ls_button-text      = ''.
+    ls_button-disabled  = space.
+    APPEND ls_button TO e_object->mt_toolbar.
+
+    IF mv_container_name = 'ALV_ASSIGNED_TICKET'.
+      CLEAR ls_button.
+      ls_button-function  = 'ACCEPT'.
+      ls_button-icon      = icon_okay.
+      ls_button-quickinfo = 'Accept assigned ticket'.
+      ls_button-text      = 'ACCEPT'.
+      ls_button-disabled  = space.
+      APPEND ls_button TO e_object->mt_toolbar.
+
+      CLEAR ls_button.
+      ls_button-function  = 'REJECT'.
+      ls_button-icon      = icon_reject.
+      ls_button-quickinfo = 'Reject assigned ticket'.
+      ls_button-text      = 'REJECT'.
+      ls_button-disabled  = space.
+      APPEND ls_button TO e_object->mt_toolbar.
+
+    ELSEIF mv_container_name = 'ALV_ASSIGN_CONTAINER'.
+
+  DELETE e_object->mt_toolbar
+    WHERE function = '&CHECK'
+       OR function = '&REFRESH'
+       OR function = '&LOCAL&CUT'
+       OR function = '&LOCAL&COPY'
+       OR function = '&LOCAL&PASTE'
+       OR function = '&LOCAL&UNDO'
+       OR function = '&LOCAL&APPEND'
+       OR function = '&LOCAL&INSERT_ROW'
+       OR function = '&LOCAL&DELETE_ROW'
+       OR function = '&LOCAL&COPY_ROW'.
+
+      CLEAR ls_button.
+      ls_button-function  = 'SAVE_AS'.
+      ls_button-icon      = ICON_SYSTEM_SAVE.
+      ls_button-quickinfo = 'Save assignment'.
+      ls_button-text      = 'Save'.
+      ls_button-disabled  = space.
+      APPEND ls_button TO e_object->mt_toolbar.
+
+    ELSEIF mv_container_name = 'ALV_BUG_HEADER'.
+      CLEAR ls_button.
+      ls_button-function  = 'PRINT_SF'.
+      ls_button-icon      = ICON_PRINT.
+      ls_button-quickinfo = 'Print smartform'.
+      ls_button-text      = 'PRINT_SF'.
+      ls_button-disabled  = space.
+      APPEND ls_button TO e_object->mt_toolbar.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD on_user_command.
+    DATA: lt_rows     TYPE lvc_t_row,
+          ls_row      TYPE lvc_s_row,
+          ls_selected TYPE ztb_bug_header.
+    CASE e_ucomm.
+      WHEN 'REFRESH'.
+
+        CASE mv_container_name.
+          WHEN 'ALV_ASSIGNED_TICKET'.
+            PERFORM refresh_alv_assign.
+          WHEN 'ALV_BUG_HEADER'.
+            PERFORM refresh_alv_head.
+          WHEN 'ALV_ACCPETED_TICKET'.
+            PERFORM refresh_alv_accepted.
+          WHEN 'ALV_ASSIGN_CONTAINER'.
+            PERFORM refresh_data_pm.
+        ENDCASE.
+
+      WHEN 'ACCEPT'.
+        CLEAR:  lt_rows,
+                ls_row,
+                ls_selected.
+        CALL METHOD go_assign_grid->get_selected_rows
+          IMPORTING
+            et_index_rows = lt_rows.
+        IF lt_rows IS INITIAL or lines( lt_rows ) > 1.
+          MESSAGE s067(z_bug_message) DISPLAY LIKE 'S'.
+          RETURN.
+        ENDIF.
+        LOOP AT lt_rows INTO ls_row.
+          READ TABLE gt_assign_head INTO ls_selected INDEX ls_row-index.
+          IF sy-subrc = 0.
+            IF ls_selected-status NE 'ASSIGNED'.
+              MESSAGE s001(z_bug_message) WITH ls_selected-ticket_id DISPLAY LIKE 'E'.
+              RETURN.
+            ELSE.
+              PERFORM accept_tickets USING ls_selected.
+            ENDIF.
+          ENDIF.
+        ENDLOOP.
+
+        PERFORM refresh_alv_assign.
+        PERFORM refresh_alv_accepted.
+
+      WHEN 'REJECT'.
+        CLEAR:  lt_rows,
+                ls_row,
+                ls_selected.
+
+        CALL METHOD go_assign_grid->get_selected_rows
+          IMPORTING
+            et_index_rows = lt_rows.
+
+        IF lt_rows IS INITIAL OR lines( lt_rows ) > 1.
+          MESSAGE s067(z_bug_message) DISPLAY LIKE 'S'.
+          RETURN.
+        ENDIF.
+
+        LOOP AT lt_rows INTO ls_row.
+          READ TABLE gt_assign_head INTO ls_selected INDEX ls_row-index.
+          IF sy-subrc = 0.
+            IF ls_selected-status NE 'ASSIGNED'.
+              MESSAGE s003(z_bug_message) WITH ls_selected-ticket_id DISPLAY LIKE 'E'.
+              RETURN.
+            ELSE.
+              CALL SCREEN 1007 STARTING AT 2 2.
+              IF gv_reject_flag = abap_true.
+                PERFORM reject_ticket USING ls_selected.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+        ENDLOOP.
+        gv_reject_flag = abap_false.
+
+        CLEAR: GV_RJ_COMMENT,
+               ZTB_BUG_BACKLOG-REJECT_REASON.
+
+        PERFORM refresh_alv_assign.
+        PERFORM refresh_alv_accepted.
+
+      WHEN 'SAVE_AS'.
+        CALL METHOD go_pm_grid->check_changed_data.
+        PERFORM save_assigned_data_pm.
+        CALL METHOD go_pm_grid->refresh_table_display
+          EXPORTING
+            is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+      WHEN 'PRINT_SF'.
+        PERFORM print_ticket.
+    ENDCASE.
+  ENDMETHOD.
+
+  METHOD on_f4.
+
+    IF e_fieldname <> 'ASSIGNED_TO'.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_project_id) = ztb_bug_project-project_id.
+
+    "----------------------------
+    " Local structure for F4
+    "----------------------------
+    TYPES: BEGIN OF ty_s_project_dev,
+             buser        TYPE ztb_bug_user-buser,
+             first_name   TYPE ztb_bug_user-first_name,
+             last_name    TYPE ztb_bug_user-last_name,
+             email        TYPE ztb_bug_user-email_addr,
+             team         TYPE ztb_bug_team-team,
+             leader_buser TYPE ze_leader,
+           END OF ty_s_project_dev.
+
+    DATA: lt_users TYPE STANDARD TABLE OF ty_s_project_dev,
+          lt_return TYPE TABLE OF ddshretval.
+
+    SELECT DISTINCT
+        dev~member        AS buser,
+        usr~first_name,
+        usr~last_name,
+        usr~email_addr    AS email,
+        dev~team,
+        leader~member     AS leader_buser
+      FROM ztb_bug_team AS dev
+      INNER JOIN ztb_bug_user AS usr
+        ON usr~buser = dev~member
+      LEFT JOIN ztb_bug_team AS leader
+        ON leader~project_id  = dev~project_id
+       AND leader~team        = dev~team
+       AND leader~leader_flag = 'X'
+      WHERE dev~project_id = @lv_project_id
+        AND dev~role       = 'D'
+        AND usr~role       = 'D'
+        AND usr~inactive_flag <> 'X'
+      INTO TABLE @lt_users.
+
+    IF lt_users IS INITIAL.
+      MESSAGE s004(z_bug_message) DISPLAY LIKE 'E'.
+      RETURN.
+    ENDIF.
+
+    "----------------------------
+    " SINGLE F4 CALL (simple)
+    "----------------------------
+    CALL FUNCTION 'F4IF_INT_TABLE_VALUE_REQUEST'
+      EXPORTING
+        retfield   = 'BUSER'                        " return only BUSER
+        dynpprog   = sy-repid
+        dynpnr     = sy-dynnr
+        value_org  = 'S'
+      TABLES
+        value_tab  = lt_users
+        return_tab = lt_return
+      EXCEPTIONS
+        OTHERS     = 1.
+
+    "----------------------------
+    " Apply selected value
+    "----------------------------
+    IF sy-subrc = 0 AND lt_return IS NOT INITIAL.
+      READ TABLE lt_return INTO DATA(ls_return) INDEX 1.
+      READ TABLE gt_pm_header INDEX es_row_no-row_id INTO DATA(ls_row).
+
+      IF sy-subrc = 0.
+        ls_row-assigned_to = ls_return-fieldval.
+        MODIFY gt_pm_header FROM ls_row INDEX es_row_no-row_id.
+        go_pm_grid->refresh_table_display( i_soft_refresh = 'X' ).
+      ENDIF.
+    ENDIF.
+
+    er_event_data->m_event_handled = 'X'.
+    er_event_data->m_event_handled = abap_true.
+  ENDMETHOD.
+
+ENDCLASS.
+
+
+CLASS lcl_alv_bug_item DEFINITION FINAL.
+  PUBLIC SECTION.
+    METHODS:
+      on_double_click
+        FOR EVENT double_click OF cl_gui_alv_grid
+        IMPORTING e_row e_column,
+
+      on_toolbar
+        FOR EVENT toolbar OF cl_gui_alv_grid
+        IMPORTING e_object e_interactive,
+
+      on_user_command
+        FOR EVENT user_command OF cl_gui_alv_grid
+        IMPORTING e_ucomm.
+  PRIVATE SECTION.
+ENDCLASS.
+
+CLASS lcl_alv_bug_item IMPLEMENTATION.
+
+  METHOD on_double_click.
+
+    IF e_row-index IS INITIAL OR e_row-index <= 0.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        gs_pick_item = gt_bug_item[ e_row-index ].
+        IF e_column-fieldname = 'FILENAME'.
+          IF gs_pick_item-filename IS INITIAL.
+            MESSAGE s002(z_bug_message) DISPLAY LIKE 'E'.
+            RETURN.
+          ELSE.
+            MESSAGE |Download { gs_pick_item-ticket_id } in cycle { gs_pick_item-cycle_id }| TYPE 'S'.
+            PERFORM download_item USING gs_pick_item.
+          ENDIF.
+        ENDIF.
+
+      CATCH cx_sy_itab_line_not_found.
+        RETURN.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD on_toolbar.
+    DATA: ls_button  TYPE stb_button.
+    "adding a seperate line before the custom button
+    CLEAR ls_button.
+    ls_button-butn_type = 3.
+    APPEND ls_button TO e_object->mt_toolbar.
+
+    CLEAR ls_button.
+    ls_button-function  = 'REFRESH1'.
+    ls_button-icon      = icon_refresh.
+    ls_button-quickinfo = 'Refresh Data'.
+    ls_button-text      = ''.
+    ls_button-disabled  = space.
+
+    APPEND ls_button TO e_object->mt_toolbar.
+
+  ENDMETHOD.
+
+  METHOD on_user_command.
+    CASE e_ucomm.
+      WHEN 'REFRESH1'.
+        PERFORM refresh_alv_item.
+        CALL SCREEN 1002.
+    ENDCASE.
+  ENDMETHOD.
+
+ENDCLASS.
+
+
+CLASS lcl_alv_team DEFINITION FINAL.
+  PUBLIC SECTION.
+    METHODS:
+      on_toolbar
+        FOR EVENT toolbar OF cl_gui_alv_grid
+        IMPORTING e_object e_interactive,
+
+      on_user_command
+        FOR EVENT user_command OF cl_gui_alv_grid
+        IMPORTING e_ucomm.
+  PRIVATE SECTION.
+ENDCLASS.
+
+CLASS lcl_alv_team IMPLEMENTATION.
+
+  METHOD on_toolbar.
+    DATA: ls_button  TYPE stb_button.
+    "adding a seperate line before the custom button
+    CLEAR ls_button.
+    ls_button-butn_type = 3.
+    APPEND ls_button TO e_object->mt_toolbar.
+
+    CLEAR ls_button.
+    ls_button-function  = 'REFRESH3'.
+    ls_button-icon      = icon_refresh.
+    ls_button-quickinfo = 'Refresh Data'.
+    ls_button-text      = ''.
+    ls_button-disabled  = space.
+
+    APPEND ls_button TO e_object->mt_toolbar.
+
+  ENDMETHOD.
+
+  METHOD on_user_command.
+    CASE e_ucomm.
+      WHEN 'REFRESH3'.
+        PERFORM refresh_alv_team.
+    ENDCASE.
+  ENDMETHOD.
+
+ENDCLASS.
+
+CLASS lcl_prj_handler DEFINITION.
+  PUBLIC SECTION.
+    METHODS:
+      handle_data_changed
+        FOR EVENT data_changed OF cl_gui_alv_grid
+        IMPORTING er_data_changed,
+
+      on_toolbar
+        FOR EVENT toolbar OF cl_gui_alv_grid
+        IMPORTING e_object e_interactive,
+
+      on_user_command
+        FOR EVENT user_command OF cl_gui_alv_grid
+        IMPORTING e_ucomm.
+
+ENDCLASS.
+
+CLASS lcl_prj_handler IMPLEMENTATION.
+  METHOD handle_data_changed.
+    DATA: lt_good_cells TYPE lvc_t_modi.
+
+    " Check and apply changes to internal table
+*    CALL METHOD er_data_changed->check_changed_data( ).  " Validates input
+
+    " Loop through modified cells (only editable fields will change)
+    LOOP AT er_data_changed->mt_mod_cells INTO DATA(ls_mod).
+      READ TABLE gt_bug_prj ASSIGNING FIELD-SYMBOL(<fs_bug_prj>) INDEX ls_mod-row_id.
+      IF sy-subrc = 0.
+        " Assign new value to the field (PROJECT_ID won't be here since read-only)
+        ASSIGN COMPONENT ls_mod-fieldname OF STRUCTURE <fs_bug_prj> TO FIELD-SYMBOL(<fs_value>).
+        IF sy-subrc = 0.
+          <fs_value> = ls_mod-value.  " Apply the change
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+
+    " Optional: Add error protocol if validation fails
+    " er_data_changed->add_protocol_entry( ... )
+  ENDMETHOD.
+
+  METHOD on_toolbar.
+    DATA: ls_button TYPE stb_button.
+
+    " Add SAVE button to ALV toolbar
+    CLEAR ls_button.
+    ls_button-function  = 'SAVE'.  " Matches your original function code
+    ls_button-butn_type = 0.       " Normal pushbutton
+    ls_button-text      = 'Save'.  " Button text (or use sy-lisel for dynamic)
+    ls_button-quickinfo = 'Save changes to database'.
+    ls_button-icon      = ICON_SYSTEM_SAVE.  " Optional: Save icon (use ICON_SAVE or check SE43 for codes)
+
+    " Append to end of toolbar (or insert at specific index if needed)
+    APPEND ls_button TO e_object->mt_toolbar.
+
+  ENDMETHOD.
+
+  METHOD on_user_command.
+    DATA: lv_changed    TYPE char01,
+          lt_deleted    TYPE TABLE OF ztb_bug_project,  " For deleted rows/keys
+*          lt_deleted_id TYPE TABLE OF ze_prjid.
+          lt_deleted_id TYPE RANGE OF ze_prjid.
+    CASE e_ucomm.
+      WHEN 'SAVE'.
+        " Optional: Check if in display mode before saving
+*        IF gv_edit_mode = 'X'.
+*          MESSAGE 'Switch to display mode before saving' TYPE 'W'.
+*          RETURN.
+*        ENDIF.
+
+        " Check and apply any pending changes
+        go_prj_grid->check_changed_data(  ).
+
+        " Identify deleted rows by comparing original and current
+*        LOOP AT gt_bug_prj_orig ASSIGNING FIELD-SYMBOL(<fs_orig>).
+*          READ TABLE gt_bug_prj TRANSPORTING NO FIELDS WITH KEY project_id = <fs_orig>-project_id.
+*          IF sy-subrc <> 0.
+*            APPEND <fs_orig>-project_id TO lt_deleted_id.  " Collect deleted keys
+*          ENDIF.
+*        ENDLOOP.
+
+      LOOP AT gt_bug_prj_orig ASSIGNING FIELD-SYMBOL(<fs_orig>).
+        READ TABLE gt_bug_prj TRANSPORTING NO FIELDS WITH KEY project_id = <fs_orig>-project_id.
+        IF sy-subrc <> 0.
+          " Populate range table
+          APPEND INITIAL LINE TO lt_deleted_id ASSIGNING FIELD-SYMBOL(<fs_range>).
+          <fs_range>-sign   = 'I'.  " Include
+          <fs_range>-option = 'EQ'.  " Equals
+          <fs_range>-low    = <fs_orig>-project_id.  " The deleted ID
+        ENDIF.
+      ENDLOOP.
+
+        " Delete from DB if any
+        IF lt_deleted_id IS NOT INITIAL.
+          DELETE FROM ztb_bug_project WHERE project_id IN lt_deleted_id.
+          IF sy-subrc <> 0.
+            ROLLBACK WORK.
+            MESSAGE 'Error deleting rows from database' TYPE 'E'.
+            RETURN.
+          ENDIF.
+        ENDIF.
+
+        MODIFY ztb_bug_project FROM TABLE gt_bug_prj.
+        IF sy-subrc = 0.
+          COMMIT WORK.
+          MESSAGE s008(z_bug_message).
+        ELSE.
+          ROLLBACK WORK.
+          MESSAGE s009(z_bug_message) DISPLAY LIKE 'E'.
+        ENDIF.
+
+
+    ENDCASE.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_alv_backlog DEFINITION FINAL.
+  PUBLIC SECTION.
+    METHODS:
+      on_toolbar
+        FOR EVENT toolbar OF cl_gui_alv_grid
+        IMPORTING e_object e_interactive,
+
+      on_user_command
+        FOR EVENT user_command OF cl_gui_alv_grid
+        IMPORTING e_ucomm.
+  PRIVATE SECTION.
+ENDCLASS.
+
+CLASS lcl_alv_backlog IMPLEMENTATION.
+
+  METHOD on_toolbar.
+    DATA: ls_button  TYPE stb_button.
+    "adding a seperate line before the custom button
+    CLEAR ls_button.
+    ls_button-butn_type = 3.
+    APPEND ls_button TO e_object->mt_toolbar.
+
+    CLEAR ls_button.
+    ls_button-function  = 'REFRESH2'.
+    ls_button-icon      = icon_refresh.
+    ls_button-quickinfo = 'Refresh Data'.
+    ls_button-text      = ''.
+    ls_button-disabled  = space.
+
+    APPEND ls_button TO e_object->mt_toolbar.
+
+  ENDMETHOD.
+
+  METHOD on_user_command.
+    CASE e_ucomm.
+      WHEN 'REFRESH2'.
+        PERFORM get_backlog USING ztb_bug_backlog-project_id.
+    ENDCASE.
+  ENDMETHOD.
+
+ENDCLASS.

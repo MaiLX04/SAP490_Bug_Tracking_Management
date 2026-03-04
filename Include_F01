@@ -1,0 +1,2597 @@
+*&---------------------------------------------------------------------*
+*& Include          YFA25SAP24_BUG_TRACKING_F01
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*& Form download_bug_template
+*&---------------------------------------------------------------------*
+FORM download_bug_template.
+
+  DATA: lv_object_id TYPE wwwdata-objid VALUE 'ZBTM_LOG_BUG_TEMP', " SMW0 object ID
+        lt_mime      TYPE TABLE OF w3mime,
+        lv_filename  TYPE string VALUE 'ProjectID_FunctionID_BugTitle', " Suggested file name
+        lv_path      TYPE string,
+        lv_fullpath  TYPE string,
+        lv_path2     TYPE rlgrap-filename,
+        lv_content   TYPE xstring,
+        lv_size      TYPE i,
+        lv_key       TYPE wwwdatatab.
+
+  " File save dialog to let user choose download path and filename
+  CALL METHOD cl_gui_frontend_services=>file_save_dialog
+    EXPORTING
+      default_file_name = lv_filename
+      file_filter       = 'Excel Files (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
+    CHANGING
+      filename          = lv_filename
+      path              = lv_path
+      fullpath          = lv_fullpath
+    EXCEPTIONS
+      cntl_error        = 1
+      error_no_gui      = 2
+      OTHERS            = 3.
+
+  IF sy-subrc <> 0.
+    MESSAGE s012(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN 0.
+  ENDIF.
+
+  " If user cancels the dialog, RETURN
+  IF lv_fullpath IS INITIAL.
+    MESSAGE s013(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  " Prepare the key for WWWDATA_IMPORT
+  CLEAR lv_key.
+  lv_key-relid = 'MI'. " MIME type for binary data
+  lv_key-objid = lv_object_id.
+  lv_path2 = lv_fullpath  .
+
+  CALL FUNCTION 'DOWNLOAD_WEB_OBJECT'
+    EXPORTING
+      key         = lv_key
+      destination = lv_path2.
+
+  "open the file right after download
+  cl_gui_frontend_services=>execute( EXPORTING  document               = lv_fullpath
+                                     EXCEPTIONS cntl_error             = 1
+                                                error_no_gui           = 2
+                                                bad_parameter          = 3
+                                                file_not_found         = 4
+                                                path_not_found         = 5
+                                                file_extension_unknown = 6
+                                                error_execute_failed   = 7
+                                                synchronous_failed     = 8
+                                                not_supported_by_gui   = 9
+                                                OTHERS                 = 10 ).
+  IF sy-subrc <> 0.
+    MESSAGE s014(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+ENDFORM.
+
+FORM download_fix_template.
+
+  DATA: lv_object_id TYPE wwwdata-objid VALUE 'ZBTM_FIX_BUG_TEMP', " SMW0 object ID
+        lt_mime      TYPE TABLE OF w3mime,
+        lv_filename  TYPE string VALUE 'FIXED_ProjectID_FunctionID_BugTitle', " Suggested file name
+        lv_path      TYPE string,
+        lv_fullpath  TYPE string,
+        lv_path2     TYPE rlgrap-filename,
+        lv_content   TYPE xstring,
+        lv_size      TYPE i,
+        lv_key       TYPE wwwdatatab.
+
+  " File save dialog to let user choose download path and filename
+  CALL METHOD cl_gui_frontend_services=>file_save_dialog
+    EXPORTING
+      default_file_name = lv_filename
+      file_filter       = 'Excel Files (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
+    CHANGING
+      filename          = lv_filename
+      path              = lv_path
+      fullpath          = lv_fullpath
+    EXCEPTIONS
+      cntl_error        = 1
+      error_no_gui      = 2
+      OTHERS            = 3.
+
+  IF sy-subrc <> 0.
+    MESSAGE s012(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN 0.
+  ENDIF.
+
+  " If user cancels the dialog, RETURN
+  IF lv_fullpath IS INITIAL.
+    MESSAGE s013(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  " Prepare the key for WWWDATA_IMPORT
+  CLEAR lv_key.
+  lv_key-relid = 'MI'. " MIME type for binary data
+  lv_key-objid = lv_object_id.
+  lv_path2 = lv_fullpath  .
+
+  CALL FUNCTION 'DOWNLOAD_WEB_OBJECT'
+    EXPORTING
+      key         = lv_key
+      destination = lv_path2.
+
+  "open the file right after download
+  cl_gui_frontend_services=>execute( EXPORTING  document               = lv_fullpath
+                                     EXCEPTIONS cntl_error             = 1
+                                                error_no_gui           = 2
+                                                bad_parameter          = 3
+                                                file_not_found         = 4
+                                                path_not_found         = 5
+                                                file_extension_unknown = 6
+                                                error_execute_failed   = 7
+                                                synchronous_failed     = 8
+                                                not_supported_by_gui   = 9
+                                                OTHERS                 = 10 ).
+  IF sy-subrc <> 0.
+    MESSAGE s014(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*& Form get_file_path
+*&---------------------------------------------------------------------*
+FORM get_file_path CHANGING cv_name
+                            cv_path.
+
+  DATA: lt_file_table TYPE filetable,
+        lv_rc         TYPE i,
+        lv_filename   TYPE string,
+        lv_filepath   TYPE string,
+        lv_sep        TYPE c LENGTH 1.
+
+  CALL METHOD cl_gui_frontend_services=>file_open_dialog
+    EXPORTING
+      file_filter    = 'Excel Files (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
+      multiselection = abap_false
+    CHANGING
+      file_table     = lt_file_table
+      rc             = lv_rc
+    EXCEPTIONS
+      OTHERS         = 1.
+  cl_gui_cfw=>flush( ).
+  IF sy-subrc = 0 AND lv_rc > 0.
+    READ TABLE lt_file_table INTO lv_filepath INDEX 1.
+    IF sy-subrc = 0.
+      " Full path (e.g. C:\Users\Mai\Documents\bugs.xlsx)
+      cv_path = lv_filepath.
+
+      " Extract filename (e.g. bugs.xlsx)
+      CALL METHOD cl_gui_frontend_services=>get_file_separator
+        CHANGING
+          file_separator = lv_sep.
+
+      SPLIT lv_filepath AT lv_sep INTO TABLE DATA(lt_parts).
+      READ TABLE lt_parts INTO cv_name INDEX lines( lt_parts ).
+    ENDIF.
+  ELSE.
+  ENDIF.
+ENDFORM.
+
+*PERFORM create_bug_header USING gs_bug_header.
+*&---------------------------------------------------------------------*
+*& Form create_bug_header
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*&      --> GS_BUG_HEADER
+*&---------------------------------------------------------------------*
+FORM create_bug_header.
+  DATA: ls_bug_header TYPE ztb_bug_header,
+        ls_bug_item   TYPE ztb_bug_item,
+        lv_cmt        TYPE string,
+        lv_fcal       TYPE wfcid,
+        lv_subject    TYPE string,
+        lv_message    TYPE string,
+        lv_pm         TYPE uname,
+        lv_flag       TYPE boolean VALUE abap_false.
+
+  PERFORM check_init_head.
+  gv_type  = ztb_bug_header-type.
+  gv_prio  = ztb_bug_header-bug_priority.
+  gv_start = ztb_bug_header-plan_start_date.
+  gv_pjid  = ztb_bug_header-project_id.
+
+  ls_bug_header-project_id      = gv_pjid.
+  ls_bug_header-type            = gv_type.
+  ls_bug_header-bug_priority    = gv_prio.
+  ls_bug_header-plan_start_date = gv_start.
+  ls_bug_header-short_des       = gv_des.
+  ls_bug_header-status          = 'NEW'.
+  ls_bug_header-plan_work_days  = ztb_bug_header-plan_work_days.
+  ls_bug_header-linked_type     = ztb_bug_header-linked_type.
+  ls_bug_header-linked_work_item = ztb_bug_header-linked_work_item.
+
+  PERFORM check_pjexist USING gv_pjid
+                     CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  PERFORM get_project_wdate USING gv_pjid
+                         CHANGING lv_fcal.
+
+  PERFORM plus_work_day USING gv_start
+                              ls_bug_header-plan_work_days
+                              lv_fcal
+                     CHANGING ls_bug_header-plan_end_date.
+
+  SELECT SINGLE end_date
+    FROM ztb_bug_project
+    INTO @DATA(lv_project_end)
+    WHERE project_id = @ztb_bug_header-project_id.
+
+  IF sy-subrc <> 0
+     OR ls_bug_header-plan_end_date > lv_project_end.
+    MESSAGE s065(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  "next day after end date
+  PERFORM plus_work_day USING ls_bug_header-plan_end_date
+                              1
+                              lv_fcal
+                     CHANGING ls_bug_header-plan_start_rv.
+
+  "review in 1 day
+  PERFORM plus_work_day USING ls_bug_header-plan_start_rv
+                              1
+                              lv_fcal
+                     CHANGING ls_bug_header-plan_end_rv.
+
+  PERFORM generate_ticket_id USING ls_bug_header-project_id
+                          CHANGING ls_bug_header-ticket_id.
+
+  PERFORM create_bug_item USING gv_des
+                                gv_upl
+                                gv_fpath
+                                ' '
+                                ls_bug_header-ticket_id.
+
+  PERFORM set_created_fields CHANGING ls_bug_header-created_by
+                                      ls_bug_header-created_on
+                                      ls_bug_header-created_at.
+
+  ls_bug_header-assigned_tester = ls_bug_header-created_by.
+  PERFORM set_changed_fields CHANGING ls_bug_header-lastest_by
+                                      ls_bug_header-lastest_on
+                                      ls_bug_header-lastest_at.
+
+  lv_cmt = |Ticket created by { sy-uname }|.
+  PERFORM set_backlog USING gv_pjid
+                            ls_bug_header-ticket_id
+                            ''
+                            'NEW'
+                            lv_cmt
+                            ''.
+  ls_bug_header-lastest_cmt = lv_cmt.
+  INSERT ztb_bug_header FROM ls_bug_header.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+
+    PERFORM get_pm USING gv_pjid
+                CHANGING lv_pm.
+    lv_subject = |[BTM-{ gv_pjid }] New ticket created!|.
+    lv_message = |{ sy-uname } has just created a new ticket. Please review the ticket details and assign it to a developer for processing.|.
+    PERFORM send_email USING lv_pm
+                             lv_subject
+                             lv_message
+                             ls_bug_header-ticket_id
+                             gv_pjid.
+
+    MESSAGE s015(z_bug_message) WITH ls_bug_header-ticket_id.
+    CLEAR: ztb_bug_header-bug_priority,
+           gv_upl,
+           ztb_bug_header-type,
+           gv_fpath,
+           ztb_bug_header-plan_start_date,
+           gv_des,
+           ztb_bug_header-plan_work_days,
+           ztb_bug_header-linked_type,
+           ztb_bug_header-linked_work_item.
+    LEAVE TO SCREEN sy-dynnr.
+*    CALL SCREEN 1001.
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s016(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form create_bug_item
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM create_bug_item USING uv_des
+                           uv_upl
+                           uv_fpath
+                           uv_comment
+                           uv_ticket_id.
+  DATA: lv_len      TYPE int4,
+        ls_bug_item TYPE ztb_bug_item.
+
+  ls_bug_item-ticket_id = uv_ticket_id.
+  ls_bug_item-user_comment = uv_comment.
+  ls_bug_item-dktxt = uv_des.
+  ls_bug_item-dappl = 'ZBT'.
+  ls_bug_item-filename = uv_upl.
+  ls_bug_item-mime_type = 'application/octet-stream'.
+  ls_bug_item-file_path = uv_fpath.
+
+  PERFORM generate_bug_item_detail USING  uv_ticket_id
+                                 CHANGING ls_bug_item-cycle_id.
+
+  PERFORM set_created_fields CHANGING ls_bug_item-created_by
+                                      ls_bug_item-created_on
+                                      ls_bug_item-created_at.
+
+  PERFORM set_changed_fields CHANGING ls_bug_item-lastest_by
+                                      ls_bug_item-lastest_on
+                                      ls_bug_item-lastest_at.
+
+  "Upload the file to internal table
+  CLEAR gt_tab.
+  CALL FUNCTION 'GUI_UPLOAD'
+    EXPORTING
+      filename                = uv_fpath
+      filetype                = 'BIN'
+    IMPORTING
+      filelength              = lv_len
+    TABLES
+      data_tab                = gt_tab
+    EXCEPTIONS
+      file_open_error         = 1
+      file_read_error         = 2
+      no_batch                = 3
+      gui_refuse_filetransfer = 4
+      invalid_type            = 5
+      no_authority            = 6
+      unknown_error           = 7
+      bad_data_format         = 8
+      header_not_allowed      = 9
+      separator_not_allowed   = 10
+      header_too_long         = 11
+      unknown_dp_error        = 12
+      access_denied           = 13
+      dp_out_of_memory        = 14
+      disk_full               = 15
+      dp_timeout              = 16
+      OTHERS                  = 17.
+
+  IF sy-subrc <> 0.
+    MESSAGE s017(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  "Convert binary itab to xstring
+  CALL FUNCTION 'SCMS_BINARY_TO_XSTRING'
+    EXPORTING
+      input_length = lv_len
+    IMPORTING
+      buffer       = ls_bug_item-file_content
+    TABLES
+      binary_tab   = gt_tab
+    EXCEPTIONS
+      failed       = 1
+      OTHERS       = 2.
+
+  IF sy-subrc <> 0.
+    MESSAGE s018(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  INSERT ztb_bug_item FROM ls_bug_item.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s019(z_bug_message).
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s020(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form create_project
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+FORM create_project .
+
+  PERFORM check_project_init.
+
+  DATA: ls_bug_project TYPE ztb_bug_project,
+        ls_team        TYPE ztb_bug_team.
+
+  gv_prj_start = ztb_bug_project-start_date.
+  gv_prj_end = ztb_bug_project-end_date.
+  gv_prj_status = ztb_bug_project-status.
+  gv_manager = ztb_bug_user-buser.
+
+  ls_bug_project-project_id = gv_prjid.
+  ls_bug_project-project_name = gv_prj_name.
+  ls_bug_project-description = gv_prj_des.
+  ls_bug_project-start_date = gv_prj_start.
+  ls_bug_project-end_date = gv_prj_end.
+  ls_bug_project-status = gv_prj_status.
+  ls_bug_project-manager = gv_manager.
+  ls_bug_project-work_cal = ztb_bug_project-work_cal.
+
+  PERFORM set_created_fields CHANGING ls_bug_project-created_by
+                                      ls_bug_project-created_on
+                                      ls_bug_project-created_at.
+
+  PERFORM set_changed_fields CHANGING ls_bug_project-lastest_by
+                                      ls_bug_project-lastest_on
+                                      ls_bug_project-lastest_at.
+
+  ls_team-created_by  = ls_bug_project-created_by.
+  ls_team-created_on  = ls_bug_project-created_on.
+  ls_team-created_at  = ls_bug_project-created_at.
+  ls_team-lastest_by  = ls_bug_project-lastest_by.
+  ls_team-lastest_on  = ls_bug_project-lastest_on.
+  ls_team-lastest_at  = ls_bug_project-lastest_at.
+  ls_team-project_id  = ls_bug_project-project_id.
+  ls_team-member      = sy-uname.
+  ls_team-role        = 'P'.
+  ls_team-LEADER_FLAG = 'X'.
+  ls_team-team        = 'Project Manager'.
+  INSERT ztb_bug_team FROM ls_team.
+  IF sy-subrc = 0.
+    COMMIT WORK.
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  INSERT ztb_bug_project FROM ls_bug_project.
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s021(z_bug_message).
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s022(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+ENDFORM.
+
+FORM generate_ticket_id  USING    uv_project_id TYPE ztb_bug_header-project_id
+                         CHANGING cv_ticket_id  TYPE ztb_bug_header-ticket_id.
+
+  DATA: lv_max_ticket TYPE ztb_bug_header-ticket_id,
+        lv_max_string TYPE string,
+        lv_result     TYPE string,
+        lv_num_string TYPE string,
+        lv_num_part   TYPE n LENGTH 9,
+        lv_next_num   TYPE n LENGTH 9,
+        lt_tickets    TYPE TABLE OF ztb_bug_header-ticket_id,
+        lv_next_len   TYPE i,
+        lv_num_len    TYPE i.
+
+  SELECT ticket_id
+    FROM ztb_bug_header
+    ORDER BY ticket_id DESCENDING
+    INTO TABLE @lt_tickets.
+
+  READ TABLE lt_tickets INTO lv_max_ticket INDEX 1.
+
+  IF sy-subrc <> 0 OR lv_max_ticket IS INITIAL.
+    cv_ticket_id = 'T000000001'.  " First ticket
+
+  ELSE.
+    lv_max_string = lv_max_ticket.
+    FIND PCRE '\d+' IN lv_max_string
+       MATCH OFFSET DATA(lv_moff)
+       MATCH LENGTH DATA(lv_mlen).
+
+    IF sy-subrc = 0.
+      lv_num_string = substring( val = lv_max_string
+                                 off = lv_moff
+                                 len = lv_mlen ).
+      lv_num_part = substring( val = lv_max_string
+                               off = lv_moff
+                               len = lv_mlen ).
+
+      lv_num_len =  strlen( lv_num_string ).
+      DATA(lv_pref_len) = 10 - lv_num_len.
+      DATA(lv_prefix) = lv_max_string+0(lv_pref_len).
+
+      lv_next_num = lv_num_part + 1.
+
+      DATA(lv_now_len) =  strlen( lv_num_part ).
+      lv_next_len = strlen( lv_next_num ).
+
+      IF ( lv_next_len = 10 ) .
+
+        cv_ticket_id =  'TA00000001'.
+
+      ELSEIF ( lv_next_len = lv_now_len ).
+
+        cv_ticket_id = |{ lv_prefix }{ lv_next_num ALPHA = IN WIDTH = lv_num_len }|.
+
+      ELSEIF ( lv_next_len <> lv_now_len ) .
+        PERFORM get_prefix USING lv_prefix
+                        CHANGING lv_prefix
+                                 lv_num_len.
+
+        cv_ticket_id = |{ lv_prefix }{ lv_next_num ALPHA = IN WIDTH = lv_num_len }|.
+
+      ENDIF.
+    ENDIF.
+
+  ENDIF.
+
+ENDFORM.
+
+FORM get_prefix USING uv_full_id
+             CHANGING cv_next_prefix
+                      cv_num_len.
+
+
+  DATA: lv_prefix      TYPE string,
+        lv_next_letter TYPE c,
+        lv_this_letter TYPE c.
+
+*DATA result TYPE String.
+  FIND PCRE '[A-Z]+' IN uv_full_id
+       MATCH OFFSET DATA(lv_moff)
+       MATCH LENGTH DATA(lv_mlen).
+
+  IF sy-subrc = 0.
+    lv_prefix = substring( val = uv_full_id
+                           off = lv_moff
+                           len = lv_mlen ).
+
+    cl_demo_output=>write( lv_prefix ).
+
+    DATA(lv_i) = strlen( lv_prefix+1(*) ) .
+    lv_this_letter = lv_prefix+lv_i(*).
+    IF ( lv_this_letter = 'Z' ).
+      cv_next_prefix =  |{ lv_prefix }A|.
+      cv_num_len = cv_num_len - 1.
+*    WRITE cv_next_prefix.
+    ELSE.
+      DATA(lv_len) = strlen( lv_prefix ) - 1.
+      DATA(lv_holder) = lv_prefix+0(lv_len).
+      PERFORM get_next_letter USING lv_this_letter
+                           CHANGING lv_next_letter.
+      cv_next_prefix =  |{ lv_holder }{ lv_next_letter }|.
+*    WRITE result.
+    ENDIF.
+
+  ENDIF.
+
+ENDFORM.
+
+FORM get_next_letter USING cv_this
+                  CHANGING cv_next.
+
+  IF cv_this <> 'Z'.
+    SEARCH sy-abcde FOR cv_this.
+    DATA(number) = sy-fdpos + 1.
+    cv_next = sy-abcde+number(1).
+  ENDIF.
+
+ENDFORM.
+
+FORM generate_bug_item_detail USING    uv_ticket_id TYPE ztb_bug_item-ticket_id
+                              CHANGING cv_cycle_id  TYPE ztb_bug_item-cycle_id.
+
+  DATA: lv_max_cycle_id TYPE ztb_bug_item-cycle_id,
+        lv_num_part_str TYPE string,
+        lv_num_part     TYPE i,
+        lv_next_num     TYPE n LENGTH 3.
+
+  "Get the highest Bug ID for this Ticket
+  SELECT SINGLE MAX( cycle_id )
+    INTO @lv_max_cycle_id
+    FROM ztb_bug_item
+    WHERE ticket_id = @uv_ticket_id.
+
+  IF lv_max_cycle_id IS INITIAL.
+    cv_cycle_id   = 'C001'.
+  ELSE.
+    "Extract num part
+    lv_num_part_str = lv_max_cycle_id+1(*).
+    lv_num_part = lv_num_part_str.
+
+    lv_next_num = lv_num_part + 1.
+
+    " add leading 0s to cycleID
+    lv_next_num = | { lv_next_num ALPHA = IN } |.
+
+    cv_cycle_id = |C{ lv_next_num }|.
+
+  ENDIF.
+
+ENDFORM.
+
+FORM set_created_fields CHANGING cv_created_by
+                                 cv_created_on
+                                 cv_created_at.
+  cv_created_by = sy-uname.
+  cv_created_on = sy-datlo.
+  cv_created_at = sy-timlo.
+ENDFORM.
+
+FORM set_changed_fields CHANGING cv_lastest_by
+                                 cv_lastest_on
+                                 cv_lastest_at.
+  cv_lastest_by = sy-uname.
+  cv_lastest_on = sy-datlo.
+  cv_lastest_at = sy-timlo.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form check_dates
+*&---------------------------------------------------------------------*
+FORM check_dates USING u_start_date.
+  CLEAR: gv_message,
+         gv_valid.
+
+  IF u_start_date < sy-datlo OR u_start_date IS INITIAL.
+    gv_valid = abap_false.
+    gv_message = |Start date ({ u_start_date }) is invalid.|.
+    MESSAGE gv_message TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+ENDFORM.
+
+FORM check_prj_dates USING u_start_date
+                           u_end_date.
+  CLEAR: gv_message.
+
+  IF u_start_date IS INITIAL.
+    gv_message = |Start date can not be empty!|.
+    MESSAGE gv_message TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF u_end_date IS INITIAL.
+    gv_message = |End date can not be empty!|.
+    MESSAGE gv_message TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF u_start_date > u_end_date.
+    gv_message = |End date is invalid!|.
+    MESSAGE gv_message TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+ENDFORM.
+
+FORM filter_ticket .
+  CLEAR: gt_filter_header,
+         gt_bug_header.
+  PERFORM get_all_header USING ztb_bug_header-project_id.
+
+  LOOP AT gt_all_header INTO gs_bug_header.
+    " Check Project ID
+    IF inp_prj_id IS NOT INITIAL AND
+      gs_bug_header-project_id <> inp_prj_id.
+
+      PERFORM check_pjexist USING inp_prj_id
+                         CHANGING lv_flag.
+      IF lv_flag = abap_false.
+        MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+        CLEAR gt_bug_header.
+        RETURN.
+      ELSE.
+        CONTINUE.
+      ENDIF.
+    ENDIF.
+
+    " Check Status
+    IF inp_status IS NOT INITIAL AND
+       gs_bug_header-status <> inp_status.
+      CONTINUE.
+    ENDIF.
+
+    " Check Type
+    IF inp_type IS NOT INITIAL AND
+       gs_bug_header-type <> inp_type.
+      CONTINUE.
+    ENDIF.
+
+    " Check Priority
+    IF inp_priority IS NOT INITIAL AND
+       gs_bug_header-bug_priority <> inp_priority.
+      CONTINUE.
+    ENDIF.
+
+    " Check Start Date (>=)
+    IF inp_start_date IS NOT INITIAL AND
+       gs_bug_header-plan_start_date < inp_start_date.
+      CONTINUE.
+    ENDIF.
+
+    " Check Due Date (<=)
+    IF inp_due_date IS NOT INITIAL AND
+       gs_bug_header-plan_end_date > inp_due_date.
+      CONTINUE.
+    ENDIF.
+
+    " Passed all filters -> keep record
+    APPEND gs_bug_header TO gt_filter_header.
+  ENDLOOP.
+
+  IF inp_prj_id     IS INITIAL AND
+     inp_status     IS INITIAL AND
+     inp_type       IS INITIAL AND
+     inp_priority   IS INITIAL AND
+     inp_start_date IS INITIAL AND
+     inp_due_date   IS INITIAL.
+    CLEAR gt_bug_header.
+  ELSE.
+    gt_bug_header = gt_filter_header.
+    IF gt_bug_header IS INITIAL.
+      MESSAGE s023(z_bug_message) DISPLAY LIKE 'E'.
+    ENDIF.
+  ENDIF.
+  SORT gt_bug_header BY created_on DESCENDING
+                        created_at DESCENDING.
+ENDFORM.
+
+FORM get_data.
+
+  DATA: lt_bug TYPE TABLE OF ztb_bug_header,
+        ls_bug TYPE ztb_bug_header.
+
+  SELECT * FROM ztb_bug_user INTO TABLE @DATA(lt_user).
+
+  LOOP AT lt_user INTO DATA(ls_user).
+
+    CLEAR gs_user_perf.
+    gs_user_perf-buser = ls_user-buser.
+    gs_user_perf-role  = ls_user-role.
+
+    " Get all bugs assigned to this user
+    SELECT * FROM ztb_bug_header
+      WHERE assigned_to = @ls_user-buser
+      INTO TABLE @lt_bug.
+
+    IF sy-subrc = 0.
+
+      gs_user_perf-total_bugs = lines( lt_bug ).
+
+      LOOP AT lt_bug INTO ls_bug.
+
+        " Closed bugs
+        IF ls_bug-status = 'CLOSED'.
+          gs_user_perf-closed_bugs = gs_user_perf-closed_bugs + 1.
+        ENDIF.
+
+        " Overdue bugs
+        IF ls_bug-plan_end_date IS NOT INITIAL
+           AND ls_bug-lastest_on > ls_bug-plan_end_date.
+          gs_user_perf-overdue_bugs = gs_user_perf-overdue_bugs + 1.
+        ENDIF.
+
+        " Average duration
+        IF ls_bug-plan_start_date IS NOT INITIAL
+           AND ls_bug-plan_end_date IS NOT INITIAL.
+          gs_user_perf-avg_duration = gs_user_perf-avg_duration +
+             ( ls_bug-plan_end_date - ls_bug-plan_start_date ).
+        ENDIF.
+
+      ENDLOOP.
+
+      IF gs_user_perf-total_bugs > 0.
+        gs_user_perf-avg_duration = gs_user_perf-avg_duration / gs_user_perf-total_bugs.
+      ENDIF.
+
+    ENDIF.
+
+    APPEND gs_user_perf TO gt_user_perf.
+
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form download_item
+*&---------------------------------------------------------------------*
+FORM download_item USING us_pick_item TYPE ztb_bug_item.
+
+  DATA :lv_path     TYPE string,
+        lv_len      TYPE i,
+        lv_fullpath TYPE string,
+        lv_filename TYPE string, " Suggested file name
+        lv_pick_single TYPE ztb_bug_item.
+
+  IF us_pick_item IS INITIAL.
+    MESSAGE s023(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+
+  IF us_pick_item-file_content IS INITIAL.
+    MESSAGE s024(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+
+  PERFORM get_filename_from_ticketid USING us_pick_item
+                                     CHANGING lv_filename.
+
+*  SELECT SINGLE filename
+*    FROM ztb_bug_item
+*    WHERE ztb_bug_item~ticket_id EQ @us_pick_item-ticket_id
+*    INTO @lv_filename.
+
+*  lv_filename = us_pick_item-filename.
+
+  " File save dialog to let user choose download path and filename
+  CALL METHOD cl_gui_frontend_services=>file_save_dialog
+    EXPORTING
+*      window_title      = 'View document'
+      default_file_name = lv_filename
+      file_filter       = 'Excel Files (*.xlsx)|*.xlsx|All Files (*.*)|*.*'
+    CHANGING
+      filename          = lv_filename
+      path              = lv_path
+      fullpath          = lv_fullpath
+    EXCEPTIONS
+      cntl_error        = 1
+      error_no_gui      = 2
+      OTHERS            = 3.
+  IF sy-subrc <> 0.
+    MESSAGE s012(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+  " If user cancels the dialog, RETURN
+  IF lv_fullpath IS INITIAL.
+    MESSAGE s013(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+  "Convert xstring/rawstring to binary itab
+  CALL FUNCTION 'SCMS_XSTRING_TO_BINARY'
+    EXPORTING
+      buffer     = us_pick_item-file_content
+    TABLES
+      binary_tab = gt_tab.
+  IF sy-subrc <> 0.
+    MESSAGE s025(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+  CALL FUNCTION 'GUI_DOWNLOAD'
+    EXPORTING
+      bin_filesize            = lv_len
+      filename                = lv_fullpath
+      filetype                = 'BIN'
+      write_bom               = 'X'
+    TABLES
+      data_tab                = gt_tab
+    EXCEPTIONS
+      file_write_error        = 1
+      no_batch                = 2
+      gui_refuse_filetransfer = 3
+      invalid_type            = 4
+      no_authority            = 5
+      unknown_error           = 6
+      header_not_allowed      = 7
+      separator_not_allowed   = 8
+      filesize_not_allowed    = 9
+      header_too_long         = 10
+      dp_error_create         = 11
+      dp_error_send           = 12
+      dp_error_write          = 13
+      unknown_dp_error        = 14
+      access_denied           = 15
+      dp_out_of_memory        = 16
+      disk_full               = 17
+      dp_timeout              = 18
+      file_not_found          = 19
+      dataprovider_exception  = 20
+      control_flush_error     = 21
+      OTHERS                  = 22.
+  IF sy-subrc <> 0.
+    MESSAGE s026(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+
+  cl_gui_frontend_services=>execute( EXPORTING  document               = lv_fullpath
+                                     EXCEPTIONS cntl_error             = 1
+                                                error_no_gui           = 2
+                                                bad_parameter          = 3
+                                                file_not_found         = 4
+                                                path_not_found         = 5
+                                                file_extension_unknown = 6
+                                                error_execute_failed   = 7
+                                                synchronous_failed     = 8
+                                                not_supported_by_gui   = 9
+                                                OTHERS                 = 10 ).
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form RESET_HEADER
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM reset_header .
+  CLEAR: gt_filter_header,
+         inp_status,
+         inp_type,
+         inp_priority,
+         inp_start_date,
+         inp_due_date,
+         gt_bug_header.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form complete_ticket
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+FORM complete_ticket USING us_pick_header TYPE ztb_bug_header.
+  DATA: ld_proj_id   TYPE ztb_bug_header-project_id,
+        ld_ticket_id TYPE ztb_bug_header-ticket_id,
+        ls_bug       TYPE ztb_bug_header,
+        lv_cmt       TYPE string,
+        lv_flag      TYPE boolean VALUE abap_false.
+
+  ld_proj_id   = us_pick_header-project_id.
+  ld_ticket_id = us_pick_header-ticket_id.
+
+  SELECT SINGLE *
+    FROM ztb_bug_header
+    INTO @ls_bug
+    WHERE project_id = @ld_proj_id
+      AND ticket_id  = @ld_ticket_id.
+
+  IF sy-subrc <> 0.
+    MESSAGE s027(z_bug_message) DISPLAY LIKE 'E' .
+    RETURN.
+  ENDIF.
+
+  IF ls_bug-status NE 'RETEST'.
+    MESSAGE s007(z_bug_message) DISPLAY LIKE 'E' .
+    RETURN.
+  ENDIF.
+
+  PERFORM check_auth USING us_pick_header-assigned_tester
+                  CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  PERFORM set_changed_fields CHANGING us_pick_header-lastest_by
+                                      us_pick_header-lastest_on
+                                      us_pick_header-lastest_at.
+
+  us_pick_header-lastest_cmt = |Ticket set VERIFIED by { sy-uname }. Note: { gv_note }.|.
+  PERFORM set_backlog USING ld_proj_id
+                            ld_ticket_id
+                            us_pick_header-status
+                            'VERIFIED'
+                            us_pick_header-lastest_cmt
+                            ''.
+  us_pick_header-status = 'VERIFIED'.
+
+  DATA(lv_subject) = |[BTM-{ us_pick_header-project_id }] Your fix is approved!|.
+  DATA(lv_message) = |Congratulation, your fix for ticket has been approved. Note by { sy-uname }: { gv_note }.|.
+  PERFORM send_email USING us_pick_header-assigned_to
+                           lv_subject
+                           lv_message
+                           us_pick_header-ticket_id
+                           us_pick_header-project_id.
+  UPDATE ztb_bug_header
+   SET status     = @us_pick_header-status,
+       lastest_by = @us_pick_header-lastest_by,
+       lastest_on = @us_pick_header-lastest_on,
+       lastest_at = @us_pick_header-lastest_at,
+       lastest_cmt = @us_pick_header-lastest_cmt,
+       actl_end_rv = @us_pick_header-lastest_on
+ WHERE project_id = @ld_proj_id
+   AND ticket_id  = @ld_ticket_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s028(z_bug_message) WITH ld_ticket_id ld_proj_id.
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s028(z_bug_message) WITH ld_ticket_id ld_proj_id DISPLAY LIKE 'E'.
+  ENDIF.
+
+ENDFORM.
+
+FORM get_item_from_header USING us_pick_header TYPE ztb_bug_header.
+  DATA: lt_item TYPE TABLE OF ztb_bug_item.
+  SELECT *
+        FROM  ztb_bug_item
+        WHERE ztb_bug_item~ticket_id EQ @us_pick_header-ticket_id
+  INTO CORRESPONDING FIELDS OF TABLE @lt_item.
+
+  SORT lt_item BY cycle_id DESCENDING
+                  created_on DESCENDING
+                  created_at DESCENDING.
+  gt_bug_item = lt_item.
+
+ENDFORM.
+
+
+FORM get_all_data_pm USING uv_pj.
+
+  SELECT *
+    FROM ztb_bug_header
+    INTO CORRESPONDING FIELDS OF TABLE @gt_pm_header
+    WHERE project_id = @uv_pj.
+  SORT gt_pm_header BY created_on DESCENDING
+                       created_at DESCENDING.
+ENDFORM.
+
+FORM get_bug_project.
+
+  SELECT *
+    FROM ztb_bug_project
+    INTO CORRESPONDING FIELDS OF TABLE @gt_bug_prj.
+
+ENDFORM.
+
+*---------------------------------------------------------------------*
+* FORM save_data
+*---------------------------------------------------------------------*
+FORM save_assigned_data_pm.
+
+  DATA: ls_header   TYPE ztb_bug_header,
+        lv_cmt      TYPE string,
+        lv_warning  TYPE string,
+        lt_warnings TYPE TABLE OF string,
+        lt_rows     TYPE lvc_t_row,
+        ls_row      TYPE lvc_s_row.
+
+  DATA: lv_saved_count TYPE i.
+  DATA: lv_valid_dev   TYPE abap_bool.
+
+  CALL METHOD go_pm_grid->get_selected_rows
+    IMPORTING
+      et_index_rows = lt_rows.
+
+  IF lt_rows IS INITIAL.
+    MESSAGE s032(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  IF lines( lt_rows ) > 1.
+    MESSAGE s033(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  CLEAR lv_saved_count.
+
+  LOOP AT lt_rows INTO ls_row.
+
+    READ TABLE gt_pm_header INTO ls_header INDEX ls_row-index.
+    IF sy-subrc <> 0.
+      CONTINUE.
+    ENDIF.
+
+
+    IF ls_header-status <> 'NEW' AND ls_header-status <> 'REASSIGN'.
+      MESSAGE s030(z_bug_message) WITH ls_header-ticket_id DISPLAY LIKE 'E'.
+      CONTINUE.
+    ENDIF.
+
+
+    IF ls_header-assigned_to IS INITIAL.
+      MESSAGE s031(z_bug_message) WITH ls_header-ticket_id DISPLAY LIKE 'E'.
+      CONTINUE.
+    ENDIF.
+
+* check valid dev
+    CLEAR lv_valid_dev.
+    SELECT SINGLE @abap_true INTO @lv_valid_dev
+      FROM ztb_bug_team
+      WHERE member = @ls_header-assigned_to
+        AND role  = 'D'
+        AND project_id = @ls_header-project_id.
+
+    IF lv_valid_dev = abap_false.
+      MESSAGE s066(z_bug_message) DISPLAY LIKE 'E' WITH ls_header-assigned_to.
+
+
+  CONTINUE.
+    ENDIF.
+
+    CLEAR lv_warning.
+    PERFORM check_dev_load_smart USING ls_header-assigned_to
+                                       ls_header-plan_start_date
+                                 CHANGING lv_warning.
+    IF lv_warning IS NOT INITIAL.
+      APPEND lv_warning TO lt_warnings.
+    ENDIF.
+    ls_header-lastest_cmt = |Assigned to { ls_header-assigned_to } by PM { sy-uname }|.
+    PERFORM set_changed_fields CHANGING ls_header-lastest_by
+                                        ls_header-lastest_on
+                                        ls_header-lastest_at.
+    PERFORM set_backlog USING ls_header-project_id
+                              ls_header-ticket_id
+                              ls_header-status
+                              'ASSIGNED'
+                              ls_header-lastest_cmt
+                              ''.
+    UPDATE ztb_bug_header
+      SET assigned_to = @ls_header-assigned_to,
+          status      = 'ASSIGNED',
+          lastest_by  = @ls_header-lastest_by,
+          lastest_on  = @ls_header-lastest_on,
+          lastest_at  = @ls_header-lastest_at,
+          lastest_cmt = @ls_header-lastest_cmt
+      WHERE project_id = @ls_header-project_id
+        AND ticket_id  = @ls_header-ticket_id.
+
+    DATA(lv_subject) = |[BTM-{ ls_header-project_id }] New ticket assigned!|.
+    DATA(lv_message) = |{ sy-uname } has just assigned a ticket to you. Please review the ticket details and accept or reject to continue processing.|.
+    PERFORM send_email USING ls_header-assigned_to
+                             lv_subject
+                             lv_message
+                             ls_header-ticket_id
+                             ls_header-project_id.
+    IF sy-subrc = 0.
+      ls_header-status = 'ASSIGNED'.
+      MODIFY gt_pm_header FROM ls_header INDEX ls_row-index.
+      lv_saved_count = lv_saved_count + 1.
+    ENDIF.
+  ENDLOOP.
+  IF lv_saved_count > 0.
+    IF lt_warnings IS NOT INITIAL.
+      DATA(lv_text) = concat_lines_of( table = lt_warnings sep = cl_abap_char_utilities=>newline ).
+      MESSAGE lv_text TYPE 'I' DISPLAY LIKE 'W'.
+    ENDIF.
+    COMMIT WORK AND WAIT.
+    MESSAGE s034(z_bug_message).
+  ELSE.
+    RETURN.
+  ENDIF.
+ENDFORM.
+
+
+FORM check_dev_load_smart USING    iv_dev       TYPE ztb_bug_header-assigned_to
+                                   iv_new_start TYPE d
+                          CHANGING cv_warning   TYPE string.
+
+  DATA: lv_count TYPE i,
+        lv_last  TYPE d,
+        lv_diff  TYPE i.
+
+  CLEAR cv_warning.
+
+
+  SELECT COUNT(*) INTO @lv_count
+    FROM ztb_bug_header
+    WHERE assigned_to = @iv_dev
+      AND status IN ('ASSIGNED', 'OPENED').
+
+  IF lv_count >= 2.
+    cv_warning = |DEV { iv_dev } is performing on { lv_count } another task!|.
+  ENDIF.
+
+
+  SELECT MAX( plan_start_date ) INTO @lv_last
+    FROM ztb_bug_header
+    WHERE assigned_to = @iv_dev
+      AND status IN ('ASSIGNED', 'OPENED').
+
+  IF lv_last IS NOT INITIAL.
+    lv_diff = iv_new_start - lv_last.
+    IF lv_diff >= 0 AND lv_diff <= 7.
+      IF cv_warning IS NOT INITIAL.
+        cv_warning = cv_warning && | |.
+      ENDIF.
+      cv_warning = cv_warning && |New task is only { lv_diff } days compare to last task|.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+
+
+FORM print_ticket.
+
+  DATA: ls_header  TYPE ztb_bug_header,
+        lt_rows    TYPE lvc_t_row,
+        ls_row     TYPE lvc_s_row,
+        ls_control TYPE ssfctrlop.
+
+
+  CALL METHOD go_head_grid->get_selected_rows
+    IMPORTING
+      et_index_rows = lt_rows.
+
+  IF lt_rows IS INITIAL.
+    MESSAGE s035(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  IF lines( lt_rows ) > 1.
+    MESSAGE s033(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  READ TABLE lt_rows INTO ls_row INDEX 1.
+  READ TABLE gt_bug_header INTO ls_header INDEX ls_row-index.
+
+  ls_control-no_dialog = 'X'.
+  ls_control-preview   = 'X'.
+
+  CALL FUNCTION '/1BCDWB/SF00000614'
+* CALL FUNCTION '/1BCDWB/SF00000634'
+    EXPORTING
+      control_parameters = ls_control
+      is_ticket          = ls_header
+    EXCEPTIONS
+      OTHERS             = 1.
+
+  IF sy-subrc <> 0.
+    MESSAGE s036(z_bug_message) DISPLAY LIKE 'I'.
+  ENDIF.
+
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&  FORM  CONVERT_TO_VN
+*&---------------------------------------------------------------------*
+*   Input  : i_date  – local date  (type D)
+*            i_time  – local time  (type T)
+*   Output : c_date  – Vietnam date (type D)
+*            c_time  – Vietnam time (type T)
+*   Uses   : sy-zonlo as source zone (Berlin, etc.)
+*&---------------------------------------------------------------------*
+FORM convert_to_vn
+  USING    i_date TYPE d
+           i_time TYPE t
+  CHANGING c_date TYPE d
+           c_time TYPE t.
+
+  DATA lv_ts TYPE timestampl.
+
+  " Local (Berlin +1) -> UTC timestamp
+  CONVERT DATE i_date
+          TIME i_time
+          INTO TIME STAMP lv_ts TIME ZONE sy-zonlo.
+
+  " UTC -> Vietnam (UTC+7)
+  CONVERT TIME STAMP lv_ts TIME ZONE 'UTC+7'
+          INTO DATE c_date TIME c_time.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form init_header_data
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM init_header_data .
+*  CLEAR gt_all_header.
+  IF
+     gt_filter_header IS INITIAL AND
+     inp_prj_id       IS INITIAL AND
+     inp_status       IS INITIAL AND
+     inp_type         IS INITIAL AND
+     inp_priority     IS INITIAL AND
+     inp_start_date   IS INITIAL AND
+     inp_due_date     IS INITIAL.
+    SELECT *
+      FROM ztb_bug_header
+      INTO CORRESPONDING FIELDS OF TABLE @gt_all_header.
+
+    " Initially display all
+    gt_bug_header = gt_all_header.
+  ENDIF.
+ENDFORM.
+
+FORM get_assigned USING uv_pjid.
+  SELECT *
+  FROM ztb_bug_header
+  INTO TABLE @gt_assign_head
+  WHERE assigned_to = @sy-uname
+    AND status = 'ASSIGNED'
+    AND project_id = @uv_pjid.
+
+  SORT gt_assign_head BY created_on DESCENDING
+                         created_at DESCENDING
+                         plan_start_date DESCENDING.
+ENDFORM.
+
+FORM accept_tickets USING us_header TYPE ztb_bug_header.
+
+  DATA: lv_cmt  TYPE string,
+        lv_flag TYPE boolean VALUE abap_false.
+
+  PERFORM check_auth USING us_header-assigned_to
+                  CHANGING lv_flag.
+
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  PERFORM set_changed_fields CHANGING us_header-lastest_by
+                                      us_header-lastest_on
+                                      us_header-lastest_at.
+
+  lv_cmt = |Ticket set ACCEPTED by { sy-uname }|.
+  UPDATE ztb_bug_header
+ SET status     = 'OPENED',
+    lastest_by  = @us_header-lastest_by,
+    lastest_on  = @us_header-lastest_on,
+    lastest_at  = @us_header-lastest_at,
+    lastest_cmt = @lv_cmt
+WHERE project_id = @us_header-project_id
+AND ticket_id  = @us_header-ticket_id.
+
+
+  PERFORM set_backlog USING us_header-project_id
+                            us_header-ticket_id
+                            us_header-status
+                            'OPENED'
+                            lv_cmt
+                            ''.
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s037(z_bug_message).
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s038(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+ENDFORM.
+
+FORM reject_ticket USING us_header TYPE ztb_bug_header.
+
+  DATA: lv_time   TYPE t,
+        lv_date   TYPE d,
+        lv_reason TYPE ze_bug_status,
+        lv_cmt    TYPE string,
+        lv_pm     TYPE uname,
+        lv_flag   TYPE boolean VALUE abap_false.
+  lv_time = sy-uzeit.
+  lv_date = sy-datum.
+  lv_reason = ztb_bug_backlog-reject_reason.
+  lv_cmt = | Ticket rejected by { sy-uname }. Reason: { lv_reason }.  Comment: { gv_rj_comment }|.
+
+  PERFORM get_pm USING us_header-project_id
+            CHANGING lv_pm.
+
+  PERFORM check_auth USING us_header-assigned_to
+                CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  PERFORM set_changed_fields CHANGING us_header-lastest_by
+                                      us_header-lastest_on
+                                      us_header-lastest_at.
+
+  IF lv_reason = 'WRONG_MOD' OR lv_reason = 'OTHERS'.
+
+    PERFORM set_backlog USING us_header-project_id
+                              us_header-ticket_id
+                              us_header-status
+                              'REASSIGN'
+                              lv_cmt
+                              lv_reason.
+    UPDATE ztb_bug_header
+ SET status     = 'REASSIGN',
+    assigned_to = '',
+    lastest_by  = @us_header-lastest_by,
+    lastest_on  = @us_header-lastest_on,
+    lastest_at  = @us_header-lastest_at,
+    lastest_cmt = @lv_cmt
+WHERE project_id = @us_header-project_id
+AND ticket_id  = @us_header-ticket_id.
+
+
+    DATA(lv_sbj) = |[BTM-{ gv_pjid }] Assign rejected!|.
+    DATA(lv_mes) = |{ sy-uname } has just rejected a ticket. Please review the ticket details and reassign the ticket.|.
+    PERFORM send_email USING lv_pm
+                             lv_sbj
+                             lv_mes
+                             us_header-ticket_id
+                             us_header-project_id.
+  ELSE.
+    PERFORM set_backlog USING us_header-project_id
+                              us_header-ticket_id
+                              us_header-status
+                              'REJECTED'
+                              lv_cmt
+                              lv_reason.
+    UPDATE ztb_bug_header
+SET status     = 'REJECTED',
+    assigned_to = '',
+    lastest_by  = @us_header-lastest_by,
+    lastest_on  = @us_header-lastest_on,
+    lastest_at  = @us_header-lastest_at,
+    lastest_cmt = @lv_cmt,
+    actl_start_date = @sy-datlo,
+    actl_start_rv = @sy-datlo
+WHERE project_id = @us_header-project_id
+AND ticket_id  = @us_header-ticket_id.
+  ENDIF.
+
+  DATA(lv_subject) = |[BTM-{ gv_pjid }] Bug ticket rejected!|.
+  DATA(lv_message) = |{ sy-uname } has just rejected a ticket. Please review the ticket details and the reject reason.|.
+  PERFORM send_email USING us_header-assigned_tester
+                           lv_subject
+                           lv_message
+                           us_header-ticket_id
+                           us_header-project_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s039(z_bug_message).
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s040(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+ENDFORM.
+
+FORM get_all_header USING uv_pj.
+  DATA lv_flag TYPE boolean VALUE abap_false.
+
+  CLEAR gt_all_header.
+  PERFORM check_pjexist USING uv_pj
+                     CHANGING lv_flag.
+  IF lv_flag = abap_true.
+    SELECT *
+FROM ztb_bug_header
+INTO CORRESPONDING FIELDS OF TABLE @gt_all_header
+WHERE project_id = @uv_pj.
+
+    SORT gt_all_header BY created_on DESCENDING
+                          created_at DESCENDING
+                          plan_start_date DESCENDING.
+    gt_bug_header = gt_all_header.
+    IF gt_bug_header IS INITIAL.
+      MESSAGE s023(z_bug_message) DISPLAY LIKE 'E'.
+    ENDIF.
+  ELSE.
+    MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+
+ENDFORM.
+
+FORM set_backlog USING uv_project_id
+                       uv_ticket_id
+                       uv_old_status
+                       uv_new_status
+                       uv_comment
+                       uv_reason.
+
+  DATA: ls_backlog   TYPE ztb_bug_backlog,
+        lv_change_no TYPE i.
+
+  ls_backlog-project_id    = uv_project_id.
+  ls_backlog-ticket_id     = uv_ticket_id.
+  ls_backlog-old_status    = uv_old_status.
+  ls_backlog-new_status    = uv_new_status.
+  ls_backlog-tkt_comment   = uv_comment.
+  ls_backlog-reject_reason = uv_reason.
+
+  SELECT MAX( change_no )
+  INTO lv_change_no
+  FROM ztb_bug_backlog
+  WHERE project_id = uv_project_id
+    AND ticket_id  = uv_ticket_id.
+
+  IF sy-subrc = 0 AND lv_change_no IS NOT INITIAL.
+    lv_change_no = lv_change_no + 1.
+  ELSEIF lv_change_no IS INITIAL.
+    lv_change_no = 1.
+  ENDIF.
+
+  ls_backlog-change_no = lv_change_no.
+
+  PERFORM set_created_fields CHANGING ls_backlog-created_by
+                                      ls_backlog-created_on
+                                      ls_backlog-created_at.
+
+  PERFORM set_changed_fields CHANGING ls_backlog-lastest_by
+                                      ls_backlog-lastest_on
+                                      ls_backlog-lastest_at.
+
+  INSERT ztb_bug_backlog FROM ls_backlog.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s041(z_bug_message) WITH uv_ticket_id uv_project_id DISPLAY LIKE 'E'.
+  ENDIF.
+
+ENDFORM.
+
+FORM close_ticket USING us_pick_header TYPE ztb_bug_header.
+  DATA: ld_proj_id   TYPE ztb_bug_header-project_id,
+        ld_ticket_id TYPE ztb_bug_header-ticket_id,
+        ls_bug       TYPE ztb_bug_header,
+        lv_flag      TYPE boolean VALUE abap_false.
+
+  ld_proj_id   = us_pick_header-project_id.
+  ld_ticket_id = us_pick_header-ticket_id.
+
+  SELECT SINGLE *
+    FROM ztb_bug_header
+    INTO @ls_bug
+    WHERE project_id = @ld_proj_id
+      AND ticket_id  = @ld_ticket_id.
+
+  IF sy-subrc <> 0.
+    MESSAGE s027(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  IF ls_bug-status EQ 'CLOSED'.
+    MESSAGE s042(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  PERFORM check_auth USING ls_bug-assigned_tester
+                  CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  PERFORM set_changed_fields CHANGING us_pick_header-lastest_by
+                                      us_pick_header-lastest_on
+                                      us_pick_header-lastest_at.
+  us_pick_header-lastest_cmt = | Ticket CLOSED by { sy-uname }. Note: { gv_note }.|.
+
+  PERFORM set_backlog USING ld_proj_id
+                            ld_ticket_id
+                            us_pick_header-status
+                            'CLOSED'
+                            us_pick_header-lastest_cmt
+                            ''.
+  us_pick_header-status = 'CLOSED'.
+  UPDATE ztb_bug_header
+   SET status     = @us_pick_header-status,
+       lastest_by = @us_pick_header-lastest_by,
+       lastest_on = @us_pick_header-lastest_on,
+       lastest_at = @us_pick_header-lastest_at,
+       lastest_cmt = @us_pick_header-lastest_cmt
+ WHERE project_id = @ld_proj_id
+   AND ticket_id  = @ld_ticket_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s043(z_bug_message) WITH ld_ticket_id ld_proj_id.
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s044(z_bug_message) WITH ld_ticket_id ld_proj_id DISPLAY LIKE 'E'.
+  ENDIF.
+
+ENDFORM.
+
+FORM check_auth USING uv_uname
+                  CHANGING uv_auth_flag.
+  IF uv_uname NE sy-uname.
+    MESSAGE s045(z_bug_message) DISPLAY LIKE 'E' .
+    uv_auth_flag = abap_false.
+    RETURN.
+  ENDIF.
+  uv_auth_flag = abap_true.
+ENDFORM.
+
+FORM set_plan_review_date USING uv_plan_end    TYPE d
+                       CHANGING cv_plan_review TYPE d.
+
+  DATA lv_plan_end TYPE d.
+
+  lv_plan_end = uv_plan_end.
+
+  IF lv_plan_end IS INITIAL.
+    CLEAR cv_plan_review.
+    RETURN.
+  ENDIF.
+
+  cv_plan_review = lv_plan_end + 1.
+
+ENDFORM.
+
+FORM plus_work_day
+  USING    iv_start_date    TYPE sy-datum
+           iv_workdays      TYPE mdcal-fkday
+           iv_factory_cal   TYPE tfacd-ident
+  CHANGING cv_end_date      TYPE sy-datum.
+
+  DATA: ld_end_date TYPE sy-datum.
+
+  CALL FUNCTION 'WDKAL_DATE_ADD_FKDAYS'
+    EXPORTING
+      i_date  = iv_start_date
+      i_fkday = iv_workdays
+      i_fabkl = iv_factory_cal
+    IMPORTING
+      e_date  = ld_end_date
+    EXCEPTIONS
+      error   = 1
+      OTHERS  = 2.
+
+  IF sy-subrc = 0.
+    cv_end_date = ld_end_date.
+  ENDIF.
+  " need to check c_end_date after call this form
+ENDFORM.
+
+FORM deny_cycle USING uv_dtl_desc
+                      uv_upl
+                      uv_fpath
+                      uv_dtl_fbk
+                      uv_ticket_id.
+  DATA: lv_cmt  TYPE string,
+        ls_bug  TYPE ztb_bug_header,
+        lv_flag TYPE boolean VALUE abap_false.
+
+  SELECT SINGLE *
+  FROM ztb_bug_header
+  INTO @ls_bug
+  WHERE ticket_id  = @uv_ticket_id.
+
+  IF sy-subrc <> 0.
+    MESSAGE s027(z_bug_message) DISPLAY LIKE 'E' .
+    RETURN.
+  ENDIF.
+
+  IF ls_bug-status NE 'RETEST' .
+    MESSAGE s007(z_bug_message) DISPLAY LIKE 'E' .
+    RETURN.
+  ENDIF.
+
+  PERFORM check_auth USING gs_pick_header-assigned_tester
+                  CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  PERFORM create_bug_item USING uv_dtl_desc
+                                uv_upl
+                                uv_fpath
+                                uv_dtl_fbk
+                                uv_ticket_id.
+
+  gs_pick_header-lastest_cmt = |Ticket set in PROGRESS by { sy-uname }. Feedback: { uv_dtl_fbk }|.
+  PERFORM set_backlog USING gs_pick_header-project_id
+                            uv_ticket_id
+                            gs_pick_header-status
+                            'PROGRESS'
+                            uv_dtl_fbk
+                            ''.
+
+  gs_pick_header-status = 'PROGRESS'.
+
+  PERFORM set_changed_fields CHANGING gs_pick_header-lastest_by
+                                      gs_pick_header-lastest_on
+                                      gs_pick_header-lastest_at.
+
+  DATA(lv_subject) = |[BTM-{ gv_pjid }] Fix denied!|.
+  DATA(lv_message) = |{ sy-uname } has just denied your fix. Please review the new bug evidence and try again.|.
+  PERFORM send_email USING gs_pick_header-assigned_to
+                           lv_subject
+                           lv_message
+                           gs_pick_header-ticket_id
+                           gs_pick_header-project_id.
+
+  UPDATE ztb_bug_header
+ SET status     = @gs_pick_header-status,
+     lastest_by = @gs_pick_header-lastest_by,
+     lastest_on = @gs_pick_header-lastest_on,
+     lastest_at = @gs_pick_header-lastest_at,
+     lastest_cmt = @gs_pick_header-lastest_cmt,
+     actl_end_date = '00000000'
+WHERE project_id = @gs_pick_header-project_id
+ AND ticket_id  = @gs_pick_header-ticket_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+  ELSE.
+    ROLLBACK WORK.
+  ENDIF.
+
+ENDFORM.
+
+FORM response_cycle USING uv_dtl_desc
+                          uv_upl
+                          uv_fpath
+                          uv_dtl_fbk
+                          uv_ticket_id.
+  DATA: lv_cmt  TYPE string,
+        ls_bug  TYPE ztb_bug_header,
+        lv_flag TYPE boolean VALUE abap_false.
+
+  SELECT SINGLE *
+  FROM ztb_bug_header
+  INTO @ls_bug
+  WHERE ticket_id  = @uv_ticket_id.
+
+  IF sy-subrc <> 0.
+    MESSAGE s027(z_bug_message) DISPLAY LIKE 'E' .
+    RETURN.
+  ENDIF.
+
+  IF gs_pick_header-status NE 'PROGRESS'.
+    MESSAGE s007(z_bug_message) DISPLAY LIKE 'E' .
+    RETURN.
+  ENDIF.
+
+  PERFORM check_auth USING gs_pick_header-assigned_to
+                  CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  gs_pick_header-lastest_cmt = |Cycle set FIXED by { sy-uname }. Feedback: { uv_dtl_fbk }|.
+  PERFORM create_dev_item USING uv_dtl_desc
+                                uv_upl
+                                uv_fpath
+                                uv_dtl_fbk
+                                gs_pick_header-ticket_id.
+
+  PERFORM set_backlog USING gs_pick_header-project_id
+                            gs_pick_header-ticket_id
+                            gs_pick_header-status
+                            'FIXED'
+                            lv_cmt
+                            ''.
+  PERFORM set_changed_fields CHANGING gs_pick_header-lastest_by
+                                      gs_pick_header-lastest_on
+                                      gs_pick_header-lastest_at.
+  gs_pick_header-status = 'FIXED'.
+
+  DATA(lv_subject) = |[BTM-{ gv_pjid }] Fixing completed|.
+  DATA(lv_message) = |{ sy-uname } has just completed fixing a ticket. Please review the fixed evidence and continue process the ticket.|.
+  PERFORM send_email USING gs_pick_header-assigned_tester
+                           lv_subject
+                           lv_message
+                           gs_pick_header-ticket_id
+                           gs_pick_header-project_id.
+
+  UPDATE ztb_bug_header
+SET status     = @gs_pick_header-status,
+   lastest_by = @gs_pick_header-lastest_by,
+   lastest_on = @gs_pick_header-lastest_on,
+   lastest_at = @gs_pick_header-lastest_at,
+   lastest_cmt = @gs_pick_header-lastest_cmt,
+   actl_end_date = @gs_pick_header-lastest_on
+WHERE project_id = @ls_bug-project_id
+AND ticket_id  = @uv_ticket_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+  ELSE.
+    ROLLBACK WORK.
+  ENDIF.
+ENDFORM.
+
+FORM create_dev_item USING uv_des
+                           uv_upl
+                           uv_fpath
+                           uv_comment
+                           uv_ticket_id.
+  DATA: lv_len          TYPE int4,
+        ls_bug_item     TYPE ztb_bug_item,
+        lv_max_cycle_id TYPE ztb_bug_item-cycle_id,
+        lv_num_part     TYPE i.
+
+  SELECT SINGLE MAX( cycle_id )
+    FROM ztb_bug_item
+    WHERE ticket_id = @uv_ticket_id
+    INTO @lv_max_cycle_id.
+
+  ls_bug_item-ticket_id = uv_ticket_id.
+  ls_bug_item-user_comment = uv_comment.
+  ls_bug_item-dktxt = uv_des.
+  ls_bug_item-cycle_id = lv_max_cycle_id.
+  ls_bug_item-dev_resflag = 'X'.
+  PERFORM set_created_fields CHANGING ls_bug_item-created_by
+                                      ls_bug_item-created_on
+                                      ls_bug_item-created_at.
+
+  PERFORM set_changed_fields CHANGING ls_bug_item-lastest_by
+                                      ls_bug_item-lastest_on
+                                      ls_bug_item-lastest_at.
+  IF uv_upl IS NOT INITIAL.
+    ls_bug_item-filename = uv_upl.
+    ls_bug_item-file_path = uv_fpath.
+    ls_bug_item-mime_type = 'application/octet-stream'.
+    ls_bug_item-dappl = 'ZBT'.
+
+    CLEAR gt_tab.
+    CALL FUNCTION 'GUI_UPLOAD'
+      EXPORTING
+        filename                = uv_fpath
+        filetype                = 'BIN'
+      IMPORTING
+        filelength              = lv_len
+      TABLES
+        data_tab                = gt_tab
+      EXCEPTIONS
+        file_open_error         = 1
+        file_read_error         = 2
+        no_batch                = 3
+        gui_refuse_filetransfer = 4
+        invalid_type            = 5
+        no_authority            = 6
+        unknown_error           = 7
+        bad_data_format         = 8
+        header_not_allowed      = 9
+        separator_not_allowed   = 10
+        header_too_long         = 11
+        unknown_dp_error        = 12
+        access_denied           = 13
+        dp_out_of_memory        = 14
+        disk_full               = 15
+        dp_timeout              = 16
+        OTHERS                  = 17.
+    IF sy-subrc <> 0.
+      MESSAGE s017(z_bug_message) DISPLAY LIKE 'E' .
+      LEAVE TO SCREEN 0.
+      RETURN.
+    ENDIF.
+    "Convert binary itab to xstring
+    CALL FUNCTION 'SCMS_BINARY_TO_XSTRING'
+      EXPORTING
+        input_length = lv_len
+      IMPORTING
+        buffer       = ls_bug_item-file_content
+      TABLES
+        binary_tab   = gt_tab
+      EXCEPTIONS
+        failed       = 1
+        OTHERS       = 2.
+    IF sy-subrc <> 0.
+      MESSAGE s018(z_bug_message) DISPLAY LIKE 'E'.
+    ENDIF.
+  ENDIF.
+  INSERT ztb_bug_item FROM ls_bug_item.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s019(z_bug_message) .
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s020(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN 0.
+  ENDIF.
+ENDFORM.
+
+FORM get_project_wdate USING uv_pjid
+                    CHANGING uv_fcal.
+
+  SELECT SINGLE work_cal
+    FROM ztb_bug_project
+    WHERE project_id = @uv_pjid
+    INTO @uv_fcal.
+
+  IF sy-subrc <> 0 OR uv_fcal IS INITIAL.
+    MESSAGE s046(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form set_manager_list
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM set_manager_list .
+
+  DATA: lt_values TYPE vrm_values,
+        ls_values TYPE LINE OF vrm_values.
+
+  SELECT * FROM ztb_bug_user
+    WHERE role = 'P'
+    INTO TABLE @DATA(lt_managers).
+
+  IF sy-subrc IS INITIAL.
+    LOOP AT lt_managers INTO DATA(ls_managers).
+      ls_values-key  = ls_managers-buser.
+      ls_values-text = ls_managers-buser.
+
+      APPEND ls_values TO lt_values.
+      CLEAR ls_values.
+    ENDLOOP.
+  ENDIF.
+
+  CALL FUNCTION 'VRM_SET_VALUES'
+    EXPORTING
+      id     = 'ZTB_BUG_USER-BUSER'
+      values = lt_values
+*   EXCEPTIONS
+*     ID_ILLEGAL_NAME       = 1
+*     OTHERS = 2
+    .
+  IF sy-subrc <> 0.
+* Implement suitable error handling here
+  ENDIF.
+
+ENDFORM.
+
+FORM get_accepted_pj USING uv_pjid.
+  SELECT *
+  FROM ztb_bug_header
+  INTO TABLE @gt_accepted_head
+  WHERE assigned_to = @sy-uname
+    AND project_id = @uv_pjid
+    AND status <> 'ASSIGNED'
+    AND status <> 'REJECTED'.
+
+  SORT gt_accepted_head BY created_on DESCENDING
+                        created_at DESCENDING
+                        plan_start_date DESCENDING.
+ENDFORM.
+
+FORM get_accepted_all.
+  SELECT *
+FROM ztb_bug_header
+INTO TABLE @gt_accepted_head
+WHERE assigned_to = @sy-uname
+  AND status <> 'ASSIGNED'
+  AND status <> 'REJECTED'.
+
+  SORT gt_accepted_head BY created_on DESCENDING
+                           created_at DESCENDING
+                           plan_start_date DESCENDING.
+ENDFORM.
+
+
+FORM get_pjticket USING uv_pjid
+               CHANGING ct_linked.
+  DATA: lt_linked TYPE TABLE OF ztb_bug_header.
+
+  SELECT ticket_id,
+         status,
+         type,
+         bug_priority,
+         short_des,
+         lastest_cmt
+    FROM ztb_bug_header
+    INTO CORRESPONDING FIELDS OF TABLE @lt_linked
+    WHERE project_id = @uv_pjid.
+
+  IF sy-subrc <> 0 OR lt_linked IS INITIAL.
+    MESSAGE s047(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  ct_linked = lt_linked.
+ENDFORM.
+
+FORM check_pjexist USING uv_pjid
+                CHANGING cv_flag.
+  SELECT SINGLE project_id
+    FROM ztb_bug_project
+    INTO @DATA(lv_pjid)
+    WHERE project_id = @uv_pjid.
+
+  IF sy-subrc <> 0 OR lv_pjid IS INITIAL.
+    cv_flag = abap_false.
+  ELSE.
+    cv_flag = abap_true.
+  ENDIF.
+ENDFORM.
+
+FORM  show_f4  CHANGING cv_witem.
+  TYPES: BEGIN OF ty_linked,
+           ticket_id    TYPE ztb_bug_header-ticket_id,
+           status       TYPE ztb_bug_header-status,
+           short_des    TYPE ztb_bug_header-short_des,
+           type         TYPE ztb_bug_header-type,
+           bug_priority TYPE ztb_bug_header-bug_priority,
+           lastest_cmt  TYPE ztb_bug_header-lastest_cmt,
+         END OF ty_linked.
+  DATA: lt_return        TYPE TABLE OF ddshretval,
+        lt_dynpro_fields TYPE TABLE OF dfies,
+        ls_field         TYPE dfies,
+        ls_linked        TYPE ty_linked,
+        lt_linked        TYPE TABLE OF ty_linked.
+
+  LOOP AT gt_f4_link INTO DATA(ls_header).
+    ls_linked = CORRESPONDING #( ls_header ).
+    APPEND ls_linked TO lt_linked.
+  ENDLOOP.
+
+  CALL FUNCTION 'F4IF_INT_TABLE_VALUE_REQUEST'
+    EXPORTING
+      retfield        = 'TICKET_ID'
+      dynpprog        = 'Tickets in this project'
+      dynprofield     = 'ZTB_BUG_HEADER-LINKED_WORK_ITEM'
+      dynpnr          = sy-dynnr
+      value_org       = 'S'
+    TABLES
+      value_tab       = lt_linked
+      return_tab      = lt_return
+    EXCEPTIONS
+      parameter_error = 1
+      no_values_found = 2
+      OTHERS          = 3.
+
+  IF sy-subrc = 2.
+    MESSAGE s048(z_bug_message).
+  ENDIF.
+
+  IF sy-subrc = 0 AND lt_return IS NOT INITIAL.
+    READ TABLE lt_return INTO DATA(ls_ret) INDEX 1.
+    cv_witem = ls_ret-fieldval.
+  ENDIF.
+ENDFORM.
+
+
+
+
+FORM time_vn_to_ger USING uv_date TYPE d
+                          uv_time TYPE t
+                 CHANGING cv_date TYPE d
+                          cv_time TYPE t.
+
+  DATA lv_ts TYPE timestampl.
+
+  " Vietnam (UTC+7) -> UTC timestamp
+  CONVERT DATE uv_date
+          TIME uv_time
+          INTO TIME STAMP lv_ts TIME ZONE 'UTC+7'.
+
+  " UTC -> system local time (this server is +1)
+  CONVERT TIME STAMP lv_ts TIME ZONE sy-zonlo
+          INTO DATE cv_date TIME cv_time.
+
+ENDFORM.
+
+FORM check_init_head.
+  IF ztb_bug_header-project_id IS INITIAL.
+    MESSAGE s049(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF ztb_bug_header-bug_priority IS INITIAL.
+    MESSAGE s050(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF gv_upl IS INITIAL.
+    MESSAGE s051(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF ztb_bug_header-type IS INITIAL.
+    MESSAGE s052(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF ztb_bug_header-plan_work_days IS INITIAL AND ztb_bug_header-plan_work_days <> 0..
+    MESSAGE s053(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF gv_des IS INITIAL.
+    MESSAGE s054(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  PERFORM check_dates USING ztb_bug_header-plan_start_date.
+
+  IF ztb_bug_header-linked_type IS NOT INITIAL.
+    IF ztb_bug_header-linked_work_item IS INITIAL.
+      MESSAGE s055(z_bug_message) DISPLAY LIKE 'E'.
+      LEAVE TO SCREEN sy-dynnr.
+    ENDIF.
+  ENDIF.
+
+  IF ztb_bug_header-linked_work_item IS NOT INITIAL.
+    IF ztb_bug_header-linked_type IS INITIAL.
+      MESSAGE s055(z_bug_message) DISPLAY LIKE 'E'.
+      LEAVE TO SCREEN sy-dynnr.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form start_fixing
+*&---------------------------------------------------------------------*
+FORM start_fixing  USING us_pick_header TYPE ztb_bug_header.
+
+  DATA: lv_flag TYPE boolean VALUE abap_false,
+        lv_cmt  TYPE string.
+
+  PERFORM check_auth USING us_pick_header-assigned_to
+                  CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  IF us_pick_header-status NE 'OPENED'.
+    MESSAGE s007(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  lv_cmt = |Ticket set in PROGRESS by { sy-uname }.|.
+  PERFORM set_backlog USING us_pick_header-project_id
+                            us_pick_header-ticket_id
+                            us_pick_header-status
+                            'PROGRESS'
+                            lv_cmt
+                            ''.
+  us_pick_header-status = 'PROGRESS'.
+
+  PERFORM set_changed_fields CHANGING us_pick_header-lastest_by
+                                      us_pick_header-lastest_on
+                                      us_pick_header-lastest_at.
+
+  UPDATE ztb_bug_header
+ SET status     = @us_pick_header-status,
+     lastest_by = @us_pick_header-lastest_by,
+     lastest_on = @us_pick_header-lastest_on,
+     lastest_at = @us_pick_header-lastest_at,
+     lastest_cmt = @lv_cmt,
+     actl_start_date = @sy-datlo
+WHERE project_id = @us_pick_header-project_id
+ AND ticket_id  = @us_pick_header-ticket_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s056(z_bug_message).
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+ENDFORM.
+
+
+FORM start_retest  USING us_pick_header TYPE ztb_bug_header.
+
+  DATA: lv_flag TYPE boolean VALUE abap_false,
+        lv_cmt  TYPE string.
+
+  PERFORM check_auth USING us_pick_header-assigned_tester
+                  CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    RETURN.
+  ENDIF.
+
+  IF us_pick_header-status NE 'FIXED'.
+    MESSAGE s007(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+
+  lv_cmt = |Ticket set RETEST by { sy-uname }.|.
+  PERFORM set_backlog USING us_pick_header-project_id
+                            us_pick_header-ticket_id
+                            us_pick_header-status
+                            'RETEST'
+                            lv_cmt
+                            ''.
+  us_pick_header-status = 'RETEST'.
+
+  PERFORM set_changed_fields CHANGING us_pick_header-lastest_by
+                                      us_pick_header-lastest_on
+                                      us_pick_header-lastest_at.
+
+  UPDATE ztb_bug_header
+ SET status     = @us_pick_header-status,
+     lastest_by = @us_pick_header-lastest_by,
+     lastest_on = @us_pick_header-lastest_on,
+     lastest_at = @us_pick_header-lastest_at,
+     lastest_cmt = @lv_cmt,
+     actl_start_rv = @us_pick_header-lastest_on
+WHERE project_id = @us_pick_header-project_id
+ AND ticket_id  = @us_pick_header-ticket_id.
+
+  IF sy-subrc = 0.
+    COMMIT WORK.
+    MESSAGE s057(z_bug_message).
+  ELSE.
+    ROLLBACK WORK.
+    MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form save_project
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM save_project .
+
+ENDFORM.
+
+
+FORM button_handling USING us_pick_header TYPE ztb_bug_header.
+  DATA: lt_button TYPE ty_t_buttons.
+
+  IF us_pick_header-status IS INITIAL.
+    RETURN.
+  ENDIF.
+
+  CLEAR lt_button.
+  IF ( us_pick_header-assigned_to NE sy-uname AND us_pick_header-assigned_tester NE sy-uname )
+          OR ( us_pick_header-status = 'CLOSED' ) .
+
+  ELSEIF us_pick_header-status = 'NEW'
+      OR us_pick_header-status = 'ASSIGNED'
+      OR us_pick_header-status = 'REASSIGN'
+*      OR us_pick_header-status = 'VERIFIED'
+      OR us_pick_header-status = 'REJECTED'.
+
+  ELSEIF us_pick_header-status = 'VERIFIED'.
+    IF us_pick_header-assigned_tester EQ sy-uname.
+      APPEND 'BT_CLOSE' TO lt_button.
+    ENDIF.
+
+  ELSEIF us_pick_header-status = 'OPENED'.
+*    IF us_pick_header-assigned_tester EQ sy-uname.
+*      APPEND 'BT_CLOSE' TO lt_button.
+*    ENDIF.
+
+    IF us_pick_header-assigned_to EQ sy-uname.
+      APPEND 'BT_FIXING' TO lt_button.
+    ENDIF.
+
+  ELSEIF us_pick_header-status = 'PROGRESS'.
+*    IF us_pick_header-assigned_tester EQ sy-uname.
+*      APPEND 'BT_CLOSE' TO lt_button.
+*    ENDIF.
+
+    IF us_pick_header-assigned_to EQ sy-uname.
+      APPEND 'BT_SUBMIT_EVD' TO lt_button.
+    ENDIF.
+
+  ELSEIF us_pick_header-status = 'FIXED'.
+    IF us_pick_header-assigned_tester EQ sy-uname.
+*      APPEND 'BT_CLOSE'  TO lt_button.
+      APPEND 'BT_RETEST' TO lt_button.
+    ENDIF.
+
+  ELSEIF us_pick_header-status = 'RETEST'.
+    IF us_pick_header-assigned_tester EQ sy-uname.
+      APPEND 'BT_DENY'    TO lt_button.
+*      APPEND 'BT_CLOSE'   TO lt_button.
+      APPEND 'BT_APPROVE' TO lt_button.
+    ENDIF.
+  ENDIF.
+
+
+  PERFORM hide_except USING lt_button.
+
+ENDFORM.
+
+FORM hide_except USING ut_button TYPE ty_t_buttons .
+
+  LOOP AT SCREEN.
+
+    " hide include others screen element
+    IF screen-name CP 'BT_*'.
+      IF NOT line_exists( ut_button[ table_line = screen-name ] ).
+        screen-input  = '0'.
+        screen-active = '0'.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDIF.
+
+  ENDLOOP.
+
+ENDFORM.
+
+
+FORM send_email USING uv_recipient
+                      uv_subject
+                      uv_message
+                      uv_ticket
+                      uv_pj        .
+  DATA : lo_easy_email TYPE REF TO zcl_email_helper,
+         lv_title      TYPE string,
+         lv_header     TYPE string,
+         lv_body       TYPE string,
+         lv_recipient  TYPE ad_smtpadr,
+         lv_sy         TYPE string,
+         lv_server_i4  TYPE string,
+         lv_dear       TYPE string,
+         lv_subject    TYPE string,
+         lv_time       TYPE char8,
+         lv_date       TYPE char10,
+         lv_flag       TYPE boolean VALUE abap_false.
+
+  WRITE sy-datlo TO lv_date DD/MM/YYYY.
+  WRITE sy-timlo TO lv_time ENVIRONMENT TIME FORMAT.
+  lv_title  = |New update on ticket { uv_ticket }.|.
+  lv_header = |Project ID: { uv_pj }|.
+  lv_body   = uv_message.
+  lv_subject = uv_subject.
+  lv_sy = |SAP system ID: { sy-sysid }|.
+  PERFORM check_pjexist USING uv_pj
+                     CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  SELECT SINGLE email_addr
+  FROM    ztb_bug_user
+  INTO @lv_recipient
+  WHERE buser = @uv_recipient.
+  IF lv_recipient IS INITIAL OR sy-subrc <> 0.
+    MESSAGE s058(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  lv_dear   = |Dear { uv_recipient }, |.
+
+  CREATE OBJECT lo_easy_email.
+
+  lo_easy_email->set_subject(
+    title = lv_subject
+  ).
+  lo_easy_email->set_template(
+    EXPORTING
+      p_template = 'ZBTM_EMAIL_TEMP'
+  ).
+
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!HEADER!'
+      replacement_type = 'R'
+      single_value     = lv_header
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!TITLE!'
+      replacement_type = 'R'
+      single_value     = lv_title
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!DATE!'
+      replacement_type = 'R'
+      single_value     = lv_date
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!TIME!'
+      replacement_type = 'R'
+      single_value     = lv_time
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!DEAR!'
+      replacement_type = 'R'
+      single_value     = lv_dear
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!BODY!'
+      replacement_type = 'R'
+      single_value     = lv_body
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!THK!'
+      replacement_type = 'R'
+      single_value     = 'Best regard.'
+  ).
+  lo_easy_email->replace_placeholder(
+    EXPORTING
+      placeholder_name = '!SERVER_INFO!'
+      replacement_type = 'R'
+      single_value     = lv_sy
+  ).
+
+  lo_easy_email->add_email( email = lv_recipient ).
+  lo_easy_email->build_mail( ).
+
+  lo_easy_email->build_body( ).
+  lo_easy_email->send_mail( commit       = 'X'
+                            sender_email = 'SAPS40FU.noreply@fpt.com' ).
+ENDFORM.
+
+FORM get_pm USING uv_pjid
+         CHANGING cv_pm.
+  DATA lv_flag TYPE boolean VALUE abap_false.
+
+  PERFORM check_pjexist USING uv_pjid
+                     CHANGING lv_flag.
+  IF lv_flag = abap_false.
+    MESSAGE s011(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  SELECT SINGLE manager
+    FROM ztb_bug_project
+    INTO @cv_pm
+   WHERE project_id = @uv_pjid.
+
+  IF sy-subrc <> 0.
+    MESSAGE s059(z_bug_message) WITH uv_pjid DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+ENDFORM.
+
+
+FORM get_backlog  USING uv_pjid.
+
+  IF uv_pjid IS NOT INITIAL.
+    SELECT *
+      FROM ztb_bug_backlog
+      INTO CORRESPONDING FIELDS OF TABLE @gt_backlog
+      WHERE project_id = @uv_pjid.
+  ENDIF.
+
+  IF sy-subrc <> 0.
+    MESSAGE s023(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+  SORT gt_backlog BY created_on DESCENDING
+                     created_at DESCENDING.
+
+ENDFORM.
+
+
+FORM reset_pick .
+  SELECT SINGLE *
+    FROM ztb_bug_header
+    INTO @gs_pick_header
+    WHERE ticket_id = @gs_pick_header-ticket_id
+    AND  project_id = @gs_pick_header-project_id.
+  IF sy-subrc <> 0.
+    MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN 0.
+    RETURN.
+  ENDIF.
+ENDFORM.
+
+
+FORM scr_controller .
+
+  CASE gv_role.
+    WHEN 'D'.
+      CALL SCREEN 1006.
+    WHEN 'T' OR 'P'.
+      CALL SCREEN 1001.
+  ENDCASE.
+
+ENDFORM.
+
+FORM get_user.
+
+  SELECT SINGLE *
+    FROM ztb_bug_user
+    WHERE buser = @sy-uname
+      AND inactive_flag <> 'X'
+    INTO CORRESPONDING FIELDS OF @gs_user.
+
+  IF sy-subrc <> 0.
+    MESSAGE e060(z_bug_message).
+  ENDIF.
+
+ENDFORM.
+
+FORM check_project_init .
+
+  IF GV_PRJID IS INITIAL.
+    MESSAGE s049(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF GV_PRJ_NAME IS INITIAL.
+    MESSAGE s061(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF GV_PRJ_DES IS INITIAL.
+    MESSAGE s054(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF ZTB_BUG_USER-BUSER IS INITIAL AND ztb_bug_header-plan_work_days <> 0..
+    MESSAGE s062(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  PERFORM check_prj_dates USING ZTB_BUG_PROJECT-START_DATE
+                                ZTB_BUG_PROJECT-END_DATE.
+
+  IF ZTB_BUG_PROJECT-STATUS IS INITIAL.
+    MESSAGE s063(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+  IF ZTB_BUG_PROJECT-WORK_CAL IS INITIAL.
+    MESSAGE s064(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN sy-dynnr.
+  ENDIF.
+
+ENDFORM.
+
+
+FORM check_role_auth USING uv_pjid
+                           uv_uname
+                  CHANGING cv_flag.
+
+  DATA ls_member TYPE ztb_bug_team.
+  PERFORM check_pjexist USING uv_pjid
+                     CHANGING cv_flag.
+  IF cv_flag = abap_false.
+    MESSAGE s011(z_bug_message) DISPLAY LIKE 'E' .
+    cv_flag = abap_false.
+    LEAVE SCREEN.
+  ENDIF.
+
+  SELECT SINGLE *
+    FROM ztb_bug_team
+    INTO CORRESPONDING FIELDS OF @ls_member
+    WHERE project_id = @uv_pjid
+      AND member = @uv_uname.
+  IF sy-subrc = 0 AND ls_member IS NOT INITIAL.
+    cv_flag = abap_true.
+    gv_role = ls_member-role.
+    RETURN.
+  ELSE.
+    cv_flag = abap_false.
+    RETURN.
+  ENDIF.
+ENDFORM.
+
+
+FORM get_filename_from_ticketid  USING    us_pick_item TYPE ztb_bug_item
+                                 CHANGING cv_filename TYPE string.
+
+  SELECT SINGLE filename
+    FROM ztb_bug_item
+    WHERE ztb_bug_item~ticket_id EQ @us_pick_item-ticket_id
+    INTO @cv_filename.
+
+ENDFORM.
+
+
+FORM clear_cycle_fields .
+  CLEAR: GV_UPL,
+         GV_FPATH,
+         GV_DTL_DESC,
+         GV_DTL_FBK.
+
+ENDFORM.
+
+FORM check_valid_pm.
+  SELECT SINGLE *
+    FROM ztb_bug_user
+   WHERE buser = @sy-uname
+     AND role  = 'P'
+     AND inactive_flag IS INITIAL
+    INTO @DATA(ls_user).
+
+    IF ls_user IS INITIAL.
+      MESSAGE s060(z_bug_message) DISPLAY LIKE 'E'.
+      LEAVE SCREEN .
+    ENDIF.
+ENDFORM.
+
+
+FORM get_team USING uv_pjid.
+  SELECT *
+    FROM ztb_bug_team
+    INTO CORRESPONDING FIELDS OF TABLE @gt_team
+    WHERE project_id = @uv_pjid.
+
+  IF sy-subrc <> 0.
+    MESSAGE s023(z_bug_message) DISPLAY LIKE 'E'.
+    RETURN.
+  ENDIF.
+  SORT gt_team BY team DESCENDING.
+ENDFORM.

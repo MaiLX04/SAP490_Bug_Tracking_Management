@@ -1,0 +1,187 @@
+*&---------------------------------------------------------------------*
+*& Include          YFA25SAP24_BUG_TRACKING_TOP
+*&---------------------------------------------------------------------*
+" data from screen input
+TABLES: ZTB_BUG_HEADER,
+*       ZTB_BUG_ITEM,
+        ztb_bug_backlog,
+        ZTB_BUG_PROJECT,
+        ZTB_BUG_USER,
+        ZTB_BUG_TEAM.
+
+DATA: gv_valid      TYPE boolean value abap_false,
+      gv_message    TYPE string,
+      gv_role       TYPE ztb_bug_team-role,
+      gs_user       TYPE ztb_bug_user.
+
+DATA: gv_pjid    TYPE String,
+      gv_TYPE    TYPE ZE_BUGTYPE,
+      gv_PRIO    TYPE ZE_BUG_PRIORITY,
+      gv_START   TYPE ZE_START_DATE,
+      gv_DUE     TYPE ZE_END_DATE,
+      gv_upl     TYPE string,
+      gv_fpath   TYPE string,
+      gv_des     TYPE String,
+      gv_note    TYPE C LENGTH 150,
+      scr_okcode0 TYPE sy-ucomm.
+
+"data for file handle
+TYPES: BEGIN OF ty_tab,
+         raw TYPE x LENGTH 1,
+       END OF ty_tab.
+
+DATA: gt_tab TYPE STANDARD TABLE OF ty_tab,
+      gs_tab TYPE ty_tab.
+
+"structure for user performance
+TYPES: BEGIN OF ty_user_perf,
+  buser           TYPE uname,
+  role            TYPE ze_bug_urole,
+  total_bugs      TYPE i,
+  closed_bugs     TYPE i,
+  overdue_bugs    TYPE i,
+  avg_duration    TYPE p DECIMALS 2,
+END OF ty_user_perf.
+
+DATA: gt_user_perf TYPE TABLE OF ty_user_perf,
+      gs_user_perf TYPE ty_user_perf.
+
+"data for general func
+DATA: gt_bug_item   TYPE TABLE OF ztb_bug_item,
+      gs_bug_item   TYPE ztb_bug_item,
+      gt_bug_header TYPE TABLE OF ztb_bug_header,
+      gs_bug_header TYPE ztb_bug_header.
+
+" For display and get bug item
+DATA: gt_filter_header TYPE TABLE OF ztb_bug_header,
+      gt_all_header TYPE TABLE OF ztb_bug_header,
+      gs_pick_header   TYPE ztb_bug_header, " Work area for double-click row of ticket
+      gs_pick_item     TYPE ztb_bug_item. " Work area for double-click row of item
+"data to record double click
+  DATA: GV_FIELD(30),
+        GV_LINE TYPE I.
+
+* Filter Fields
+DATA: INP_PRJ_ID      TYPE ZE_PRJID,
+      INP_PRIORITY    TYPE ZE_BUG_PRIORITY,
+      INP_STATUS      TYPE ZE_BUG_STATUS,
+      INP_TYPE        TYPE ZE_BUG_TYPE,
+      INP_START_DATE  TYPE DATS,
+      INP_DUE_DATE    TYPE DATS.
+
+DATA: SCR_OKCODE1 LIKE SY-UCOMM,
+      SCR_OKCODE2 LIKE SY-UCOMM,
+      SCR_OKCODE3 LIKE SY-UCOMM,
+      SCR_OKCODE4 LIKE SY-UCOMM,
+      SCR_OKCODE5 LIKE SY-UCOMM,
+      SCR_OKCODE6 LIKE SY-UCOMM,
+      SCR_OKCODE7 LIKE SY-UCOMM,
+      SCR_OKCODE8 LIKE SY-UCOMM,
+      SCR_OKCODE9 LIKE SY-UCOMM,
+      scr_okcode10 LIKE sy-ucomm.
+
+"ALV in screen painter
+DATA: gv_container  TYPE scrfname,
+      gv_container2 TYPE scrfname.
+"header
+DATA: go_head_container TYPE REF TO cl_gui_custom_container,
+      go_head_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_head_fcat      TYPE lvc_t_fcat,
+      gs_head_layout    TYPE lvc_s_layo.
+"item
+DATA: go_item_container TYPE REF TO cl_gui_custom_container,
+      go_item_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_item_fcat      TYPE lvc_t_fcat,
+      gs_item_layout    TYPE lvc_s_layo.
+"assign
+DATA: go_assign_container TYPE REF TO cl_gui_custom_container,
+      go_assign_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_assign_fcat      TYPE lvc_t_fcat,
+      gs_assign_layout    TYPE lvc_s_layo.
+
+"accepted
+DATA: go_accepted_container TYPE REF TO cl_gui_custom_container,
+      go_accepted_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_accepted_fcat      TYPE lvc_t_fcat,
+      gs_accepted_layout    TYPE lvc_s_layo.
+
+"project
+DATA: go_prj_container TYPE REF TO cl_gui_custom_container,
+      go_prj_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_prj_fcat      TYPE lvc_t_fcat,
+      gs_prj_layout    TYPE lvc_s_layo.
+"team
+DATA: go_team_container TYPE REF TO cl_gui_custom_container,
+      go_team_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_team_fcat      TYPE lvc_t_fcat,
+      gs_team_layout    TYPE lvc_s_layo,
+      gt_team          TYPE TABLE OF ztb_bug_team,
+      gs_team          TYPE ztb_bug_team.
+
+DATA: gv_pup_title TYPE Char100,
+      gv_pup_ques  TYPE char100,
+      gv_pup_ans   TYPE char1.
+
+"backlog
+DATA: go_blog_container TYPE REF TO cl_gui_custom_container,
+      go_blog_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_blog_fcat      TYPE lvc_t_fcat,
+      gs_blog_layout    TYPE lvc_s_layo.
+
+"screen 1006
+DATA: gt_assign_head   TYPE TABLE OF ztb_bug_header,
+      gs_assign_head   TYPE ztb_bug_header,
+      gt_accepted_head TYPE TABLE OF ztb_bug_header,
+      gs_accepted_head TYPE ztb_bug_header.
+
+"screen 1008
+DATA: gt_bug_prj        TYPE TABLE OF ztb_bug_project,
+      gt_bug_prj_orig   TYPE TABLE OF ztb_bug_project,
+      gs_bug_prj        TYPE ztb_bug_project,
+      gv_editable       TYPE char01.
+
+" === ALV PM - Screen 1005  ===
+DATA: go_pm_container TYPE REF TO cl_gui_custom_container,
+      go_pm_grid      TYPE REF TO cl_gui_alv_grid,
+      gt_pm_fcat      TYPE lvc_t_fcat,
+      gs_pm_layout    TYPE lvc_s_layo,
+      gt_pm_header    TYPE TABLE OF ztb_bug_header.
+
+TYPES: BEGIN OF lt_pm_field.
+        INCLUDE TYPE ztb_bug_header.
+TYPES: cellstyles TYPE lvc_t_styl,
+       cellcolors TYPE lvc_t_fcat,
+       END OF lt_pm_field.
+
+DATA: gv_edit_mode TYPE abap_bool VALUE abap_false.
+
+" Event handler cho F4
+
+"1003
+DATA: GV_PRJID      TYPE STRING,
+      GV_PRJ_NAME   TYPE STRING,
+      GV_PRJ_DES    TYPE STRING,
+      GV_PRJ_START  TYPE DATS,
+      GV_PRJ_END    TYPE DATS,
+      GV_PRJ_STATUS TYPE ZE_PRJ_STATUS,
+      GV_MANAGER    TYPE UNAME.
+
+"1004
+DATA: GV_DTL_DESC TYPE String,
+      GV_DTL_FBK  TYPE String.
+
+"1007
+DATA: gv_reject_flag TYPE boolean VALUE abap_false,
+      GV_RJ_COMMENT  TYPE char100.
+
+"1009
+DATA: gt_backlog TYPE TABLE OF ztb_bug_backlog,
+      gs_backlog TYPE ztb_bug_backlog.
+
+
+"search help for linked item
+DATA: gt_f4_link TYPE TABLE OF ztb_bug_header.
+
+"button handling
+TYPES: ty_button TYPE string,
+       ty_t_buttons TYPE STANDARD TABLE OF ty_button WITH EMPTY KEY.

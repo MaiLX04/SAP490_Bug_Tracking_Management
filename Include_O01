@@ -1,0 +1,245 @@
+*&---------------------------------------------------------------------*
+*& Include          YFA25SAP24_BUG_TRACKING_O01
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*& Module STATUS_1000 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1000 OUTPUT.
+
+  SET PF-STATUS 'STATUS_1000'.
+  SET TITLEBAR 'TITLE_1000'.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*& Module STATUS_1001 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1001 OUTPUT.
+  DATA lt_exclude1 TYPE TABLE OF syucomm.
+  gv_container = 'ALV_BUG_HEADER'.
+  CASE gv_role.
+    WHEN 'P'.
+      CLEAR lt_exclude1.
+      APPEND 'NEW_TICKET' TO lt_exclude1.
+      APPEND 'VIEW_ASSIG' TO lt_exclude1.
+
+    WHEN 'D'.
+      CLEAR lt_exclude1.
+      APPEND 'NEW_TICKET' TO lt_exclude1.
+      APPEND 'ASSIGN_DEV' TO lt_exclude1.
+
+    WHEN 'T'.
+      CLEAR lt_exclude1.
+      APPEND 'ASSIGN_DEV' TO lt_exclude1.
+      APPEND 'VIEW_ASSIG' TO lt_exclude1.
+  ENDCASE.
+
+  SET PF-STATUS 'STATUS_1001' EXCLUDING lt_exclude1.
+  SET TITLEBAR 'TITLE_1001'.
+
+  IF go_head_container IS INITIAL.
+    PERFORM get_all_header USING ztb_bug_project-project_id.
+    PERFORM alv_head_create USING gv_container.
+  ELSE.
+    PERFORM refresh_alv_head.
+*    CALL METHOD go_head_grid->refresh_table_display
+*      EXPORTING
+*        is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+  ENDIF.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*& Module STATUS_1002 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1002 OUTPUT.
+
+  PERFORM button_handling USING gs_pick_header.
+
+    DATA lt_exclude2 TYPE TABLE OF syucomm.
+  gv_container = 'ALV_BUG_HEADER'.
+  CASE gv_role.
+    WHEN 'P'.
+      CLEAR lt_exclude2.
+      APPEND 'NEW_TICKET' TO lt_exclude2.
+
+
+    WHEN 'D'.
+      CLEAR lt_exclude2.
+      APPEND 'NEW_TICKET' TO lt_exclude2.
+
+  ENDCASE.
+
+  IF go_item_container IS INITIAL.
+
+    PERFORM alv_item_create.
+  ELSE.
+    PERFORM refresh_alv_item.
+  ENDIF.
+
+    SET PF-STATUS 'STATUS_1002' EXCLUDING lt_exclude2.
+  SET TITLEBAR 'TITLE_1002'.
+ENDMODULE.
+
+*&---------------------------------------------------------------------*
+*& Module STATUS_1003 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1003 OUTPUT.
+  SET PF-STATUS 'STATUS_1003'.
+  SET TITLEBAR 'TITLE_1003'.
+
+  CLEAR:gv_prjid,
+        gv_prj_name,
+        gv_prj_des,
+        ztb_bug_project-start_date, " GV_PRJ_START,
+        ztb_bug_project-end_date, "GV_PRJ_END,
+        ztb_bug_project-status, "GV_PRJ_STATUS,
+        ztb_bug_project-work_cal,
+        ztb_bug_user-buser. "GV_MANAGER.
+
+  PERFORM set_manager_list.
+ENDMODULE.
+
+MODULE init_bug_header OUTPUT.
+*  CLEAR gt_bug_header.
+  PERFORM init_header_data.
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*& Module STATUS_1004 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1004 OUTPUT.
+  DATA lt_exclude4 TYPE TABLE OF syucomm.
+  CASE gv_role.
+    WHEN 'P'.
+      CLEAR lt_exclude4.
+      APPEND 'BUG_REPORT' TO lt_exclude4.
+      APPEND 'FIX_REPORT' TO lt_exclude4.
+
+    WHEN 'D'.
+      CLEAR lt_exclude4.
+      APPEND 'BUG_REPORT' TO lt_exclude4.
+
+    WHEN 'T'.
+      CLEAR lt_exclude4.
+      APPEND 'FIX_REPORT' TO lt_exclude4.
+  ENDCASE.
+  SET PF-STATUS 'STATUS_1004' EXCLUDING lt_exclude4..
+  SET TITLEBAR 'TITLE_1004'.
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*& Module STATUS_1005 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1005 OUTPUT.
+  SET PF-STATUS 'STATUS_1005'.
+  SET TITLEBAR 'TITLE_1005'.
+
+*  CALL SUBSCREEN sub1 INCLUDING sy-repid '1011'.
+
+  IF go_pm_container IS INITIAL.
+    PERFORM get_all_data_pm USING ztb_bug_project-project_id.
+    PERFORM alv_pm_head_create.
+  ELSE.
+    PERFORM refresh_data_pm.
+  ENDIF.
+ENDMODULE.
+
+MODULE status_1006 OUTPUT.
+  gv_container = 'ALV_ASSIGNED_TICKET'.
+  gv_container2 = 'ALV_ACCPETED_TICKET'.
+  SET PF-STATUS 'STATUS_1006'.
+  SET TITLEBAR 'TITLE_1006'.
+  IF go_assign_container IS INITIAL.
+
+    PERFORM get_assigned USING ztb_bug_project-project_id.
+    PERFORM alv_assign_create USING gv_container.
+
+  ELSE.
+    PERFORM refresh_alv_assign.
+  ENDIF.
+
+  IF go_accepted_container IS INITIAL.
+    PERFORM get_accepted_pj USING ztb_bug_project-project_id.
+    PERFORM alv_accepted_create USING gv_container2.
+
+  ELSE.
+    PERFORM refresh_alv_accepted.
+  ENDIF.
+ENDMODULE.
+
+MODULE status_1007 OUTPUT.
+  SET PF-STATUS 'STATUS_1007'.
+  SET TITLEBAR 'TITLE_1007'.
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*& Module STATUS_1008 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1008 OUTPUT.
+  SET PF-STATUS 'STATUS_1008'.
+  SET TITLEBAR 'TITLE_1008'.
+
+  PERFORM get_bug_project.
+  gt_bug_prj_orig = gt_bug_prj.
+
+  IF gt_bug_prj IS NOT INITIAL.
+    PERFORM alv_prj_create.
+  ENDIF.
+
+  IF go_team_container IS INITIAL.
+    PERFORM alv_team_create.
+  ENDIF.
+
+ENDMODULE.
+*&---------------------------------------------------------------------*
+*& Module STATUS_1009 OUTPUT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+MODULE status_1009 OUTPUT.
+  DATA lt_exclude9 TYPE TABLE OF syucomm.
+  CASE gv_role.
+    WHEN 'P'.
+      CLEAR lt_exclude9.
+      APPEND 'NEW_TICKET' TO lt_exclude9.
+      APPEND 'VIEW_ASSIG' TO lt_exclude9.
+
+    WHEN 'D'.
+      CLEAR lt_exclude9.
+      APPEND 'NEW_TICKET' TO lt_exclude9.
+      APPEND 'ASSIGN_DEV' TO lt_exclude9.
+
+    WHEN 'T'.
+      CLEAR lt_exclude9.
+      APPEND 'ASSIGN_DEV' TO lt_exclude9.
+      APPEND 'VIEW_ASSIG' TO lt_exclude9.
+  ENDCASE.
+
+  SET PF-STATUS 'STATUS_1009' EXCLUDING lt_exclude9.
+  SET TITLEBAR 'TITLE_1009'.
+  IF go_blog_container IS INITIAL.
+    PERFORM get_backlog USING ztb_bug_backlog-project_id.
+    PERFORM alv_backlog_create.
+  ELSE.
+    PERFORM refresh_alv_backlog.
+  ENDIF.
+
+ENDMODULE.
+
+MODULE status_1010 OUTPUT.
+  PERFORM get_user.
+  DATA lt_exclude10 TYPE TABLE OF syucomm.
+
+  SET PF-STATUS 'STATUS_1010'  EXCLUDING lt_exclude10.
+  SET TITLEBAR 'TITLE_1010'.
+ENDMODULE.

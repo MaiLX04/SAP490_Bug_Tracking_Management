@@ -1,0 +1,466 @@
+*&---------------------------------------------------------------------*
+*& Include          YFA25SAP24_BUG_TRACKING_F00
+*&---------------------------------------------------------------------*
+FORM alv_head_create USING uv_container.
+
+  DATA lv_head_event TYPE REF TO lcl_alv_bug_header.
+
+  CREATE OBJECT go_head_container EXPORTING container_name = uv_container.
+  CREATE OBJECT go_head_grid EXPORTING i_parent = go_head_container.
+
+  PERFORM build_head_fcat.
+
+  CLEAR gs_head_layout.
+  gs_head_layout-zebra      = abap_true.
+  gs_head_layout-cwidth_opt = abap_true.
+  gs_head_layout-edit       = abap_false.
+  gs_head_layout-cwidth_opt = abap_true.
+  gs_head_layout-sel_mode   = 'A'.
+
+  CREATE OBJECT lv_head_event EXPORTING iv_container_name = uv_container
+                                        it_bug_header = REF #( gt_bug_header ).
+  SET HANDLER: lv_head_event->on_double_click FOR go_head_grid,
+               lv_head_event->on_toolbar      FOR go_head_grid,
+               lv_head_event->on_user_command FOR go_head_grid.
+
+  go_head_grid->set_table_for_first_display(
+    EXPORTING
+      is_layout       = gs_head_layout
+    CHANGING
+      it_outtab       = gt_bug_header
+      it_fieldcatalog = gt_head_fcat
+  ).
+ENDFORM.
+
+FORM build_head_fcat.
+  CLEAR gt_head_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ZTB_BUG_HEADER'
+    CHANGING
+      ct_fieldcat      = gt_head_fcat.
+ENDFORM.
+
+FORM refresh_alv_head.
+*  PERFORM get_all_header USING ztb_bug_header-project_id.
+  PERFORM filter_ticket.
+  CALL METHOD go_head_grid->refresh_table_display
+    EXPORTING
+      is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+ENDFORM.
+
+FORM alv_item_create.
+  DATA lv_item_event TYPE REF TO lcl_alv_bug_item.
+
+  CREATE OBJECT go_item_container EXPORTING container_name = 'ALV_ITEM_CONTAINER'.
+  CREATE OBJECT go_item_grid EXPORTING i_parent = go_item_container.
+
+  PERFORM build_item_fcat.
+
+  CLEAR gs_item_layout.
+  gs_item_layout-zebra      = abap_true.
+  gs_item_layout-cwidth_opt = abap_true.
+  gs_item_layout-edit       = abap_false.
+
+  " Update all rows to display the icon instead of filename
+  FIELD-SYMBOLS <fs_bug_item> LIKE LINE OF gt_bug_item.
+  LOOP AT gt_bug_item ASSIGNING <fs_bug_item>.
+    <fs_bug_item>-filename = ICON_ATTACHMENT.
+  ENDLOOP.
+
+  CREATE OBJECT lv_item_event.
+  SET HANDLER: lv_item_event->on_double_click FOR go_item_grid,
+               lv_item_event->on_toolbar      FOR go_item_grid,
+               lv_item_event->on_user_command FOR go_item_grid.
+  go_item_grid->set_table_for_first_display(
+    EXPORTING
+      is_layout       = gs_item_layout
+    CHANGING
+      it_outtab       = gt_bug_item
+      it_fieldcatalog = gt_item_fcat
+  ).
+
+ENDFORM.
+
+
+FORM refresh_alv_item.
+  SELECT SINGLE *
+    FROM ztb_bug_header
+    INTO @gs_pick_header
+    WHERE ticket_id = @gs_pick_header-ticket_id
+    AND  project_id = @gs_pick_header-project_id.
+  IF sy-subrc <> 0.
+    MESSAGE s006(z_bug_message) DISPLAY LIKE 'E'.
+    LEAVE TO SCREEN 0.
+  ENDIF.
+  PERFORM get_item_from_header USING gs_pick_header.
+
+" Update all rows to display the icon instead of filename
+  FIELD-SYMBOLS <fs_bug_item> LIKE LINE OF gt_bug_item.
+  LOOP AT gt_bug_item ASSIGNING <fs_bug_item>.
+    <fs_bug_item>-filename = ICON_ATTACHMENT.
+  ENDLOOP.
+
+  CALL METHOD go_item_grid->refresh_table_display
+    EXPORTING
+      is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+ENDFORM.
+
+
+FORM build_item_fcat.
+  CLEAR gt_item_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ZTB_BUG_ITEM'
+    CHANGING
+      ct_fieldcat      = gt_item_fcat.
+
+  LOOP AT gt_item_fcat ASSIGNING FIELD-SYMBOL(<fs_fcat>).
+    IF <fs_fcat>-fieldname = 'FILENAME'.
+      <fs_fcat>-emphasize = 'C500'. " green
+      <fs_fcat>-coltext = 'File'.
+      <fs_fcat>-icon = 'X'.
+    ENDIF.
+
+    IF <fs_fcat>-fieldname = 'DAPPL'
+   OR <fs_fcat>-fieldname = 'MIME_TYPE'
+   OR <fs_fcat>-fieldname = 'FILE_CONTENT'
+   OR <fs_fcat>-fieldname = 'FILE_PATH'.
+      <fs_fcat>-no_out = 'X'.        " hides the column in ALV
+    ENDIF.
+  ENDLOOP.
+ENDFORM.
+
+
+FORM alv_accepted_create USING uv_container.
+
+  DATA lv_accepted_event TYPE REF TO lcl_alv_bug_header.
+
+  CREATE OBJECT go_accepted_container EXPORTING container_name = uv_container.
+  CREATE OBJECT go_accepted_grid EXPORTING i_parent = go_accepted_container.
+
+  PERFORM build_accepted_fcat.
+
+  CLEAR gs_accepted_layout.
+  gs_accepted_layout-zebra      = abap_true.
+  gs_accepted_layout-cwidth_opt = abap_true.
+  gs_accepted_layout-edit       = abap_false.
+  gs_accepted_layout-sel_mode   = 'A'.
+
+  CREATE OBJECT lv_accepted_event EXPORTING iv_container_name = uv_container
+                                            it_bug_header = REF #( gt_accepted_head ).
+  SET HANDLER: lv_accepted_event->on_double_click FOR go_accepted_grid,
+               lv_accepted_event->on_toolbar      FOR go_accepted_grid,
+               lv_accepted_event->on_user_command FOR go_accepted_grid.
+
+  go_accepted_grid->set_table_for_first_display(
+    EXPORTING
+      is_layout       = gs_accepted_layout
+    CHANGING
+      it_outtab       = gt_accepted_head
+      it_fieldcatalog = gt_accepted_fcat
+  ).
+
+ENDFORM.
+
+FORM build_accepted_fcat.
+  CLEAR gt_accepted_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ZTB_BUG_HEADER'
+    CHANGING
+      ct_fieldcat      = gt_accepted_fcat.
+ENDFORM.
+
+FORM refresh_alv_accepted.
+  PERFORM get_accepted_pj USING ztb_bug_project-project_id.
+  CALL METHOD go_accepted_grid->refresh_table_display
+    EXPORTING
+      is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+ENDFORM.
+
+FORM alv_assign_create USING uv_container.
+
+  DATA lv_assign_event TYPE REF TO lcl_alv_bug_header.
+
+  CREATE OBJECT go_assign_container EXPORTING container_name = uv_container.
+  CREATE OBJECT go_assign_grid EXPORTING i_parent = go_assign_container.
+
+  PERFORM build_assign_fcat.
+
+  CLEAR gs_assign_layout.
+  gs_assign_layout-zebra      = abap_true.
+  gs_assign_layout-cwidth_opt = abap_true.
+  gs_assign_layout-edit       = abap_false.
+  gs_assign_layout-sel_mode   = 'A'.
+
+  CREATE OBJECT lv_assign_event EXPORTING iv_container_name = uv_container
+                                          it_bug_header = REF #( gt_assign_head ).
+  SET HANDLER: lv_assign_event->on_double_click FOR go_assign_grid,
+               lv_assign_event->on_toolbar      FOR go_assign_grid,
+               lv_assign_event->on_user_command FOR go_assign_grid.
+
+  go_assign_grid->set_table_for_first_display(
+    EXPORTING
+      is_layout       = gs_assign_layout
+    CHANGING
+      it_outtab       = gt_assign_head
+      it_fieldcatalog = gt_assign_fcat
+  ).
+
+ENDFORM.
+
+FORM build_assign_fcat.
+  CLEAR gt_assign_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ZTB_BUG_HEADER'
+    CHANGING
+      ct_fieldcat      = gt_assign_fcat.
+ENDFORM.
+
+FORM refresh_alv_assign.
+  PERFORM get_assigned USING ztb_bug_project-project_id.
+  CALL METHOD go_assign_grid->refresh_table_display
+    EXPORTING
+      is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+ENDFORM.
+
+
+FORM alv_pm_head_create.
+  DATA lv_pm_event TYPE REF TO lcl_alv_bug_header.
+  "----- Container & Grid ---------------------------------
+  IF go_pm_container IS INITIAL.
+    CREATE OBJECT go_pm_container
+      EXPORTING
+        container_name = 'ALV_ASSIGN_CONTAINER'.
+
+    CREATE OBJECT go_pm_grid
+      EXPORTING
+        i_parent = go_pm_container.
+  ENDIF.
+
+  "----- Fieldcatalog ------------------------------------
+  PERFORM build_pm_fieldcat.
+
+  "----- Layout -------------------------------------------
+  CLEAR gs_pm_layout.
+  gs_pm_layout-zebra      = abap_true.
+  gs_pm_layout-cwidth_opt = abap_true.
+  gs_pm_layout-edit       = abap_false.
+  gs_pm_layout-sel_mode = 'A'.
+
+*  "----- F4 handler ---------------------------------------
+  CREATE OBJECT lv_pm_event EXPORTING iv_container_name = 'ALV_ASSIGN_CONTAINER'
+                                      it_bug_header = REF #( gt_pm_header ).
+  SET HANDLER: lv_pm_event->on_double_click FOR go_pm_grid,
+               lv_pm_event->on_toolbar      FOR go_pm_grid,
+               lv_pm_event->on_user_command FOR go_pm_grid,
+               lv_pm_event->on_f4           FOR go_pm_grid.
+
+  CALL METHOD go_pm_grid->set_table_for_first_display
+    EXPORTING
+      is_layout       = gs_pm_layout
+    CHANGING
+      it_outtab       = gt_pm_header
+      it_fieldcatalog = gt_pm_fcat.
+
+
+  DATA: lt_f4 TYPE lvc_t_f4,
+        ls_f4 TYPE lvc_s_f4.
+
+  ls_f4-fieldname = 'ASSIGNED_TO'.
+  ls_f4-register  = 'X'.
+  ls_f4-getbefore = 'X'.
+  ls_f4-chngeafter = 'X'.
+  APPEND ls_f4 TO lt_f4.
+
+  CALL METHOD go_pm_grid->register_f4_for_fields
+    EXPORTING
+      it_f4 = lt_f4.
+
+ENDFORM.
+
+
+FORM build_pm_fieldcat.
+
+  CLEAR gt_pm_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ZTB_BUG_HEADER'
+    CHANGING
+      ct_fieldcat      = gt_pm_fcat.
+
+  LOOP AT gt_pm_fcat ASSIGNING FIELD-SYMBOL(<fs_fcat>).
+    IF <fs_fcat>-fieldname = 'ASSIGNED_TO'.
+      <fs_fcat>-col_pos    = 1.
+      <fs_fcat>-edit       = 'X'.
+      <fs_fcat>-f4availabl = 'X'.
+      <fs_fcat>-emphasize  = 'C710'.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.
+
+FORM refresh_data_pm.
+
+  PERFORM get_all_data_pm USING ztb_bug_project-project_id.
+
+  CALL METHOD go_pm_grid->refresh_table_display
+  EXPORTING
+    is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+  ENDFORM.
+
+FORM alv_prj_create.
+
+  DATA: lo_prj_handler TYPE REF TO lcl_prj_handler.
+
+*  IF go_prj_container IS INITIAL.
+    CREATE OBJECT go_prj_container EXPORTING container_name = 'ALV_VIEW_PRJ'.
+    CREATE OBJECT go_prj_grid EXPORTING i_parent = go_prj_container.
+
+    " Build field catalog
+    PERFORM build_prj_fieldcat.
+
+    " Set editable mode
+    go_prj_grid->set_ready_for_input( i_ready_for_input = 1 ).
+
+    " Register event for changes
+    go_prj_grid->register_edit_event( i_event_id = cl_gui_alv_grid=>mc_evt_modified ).
+
+    CLEAR gs_prj_layout.
+    gs_prj_layout-zebra      = abap_true.
+    gs_prj_layout-cwidth_opt = abap_true.
+*    gs_prj_layout-edit       = abap_true.
+
+    " Set handler
+  CREATE OBJECT lo_prj_handler.
+  SET HANDLER:lo_prj_handler->handle_data_changed FOR go_prj_grid,
+              lo_prj_handler->on_toolbar          FOR go_prj_grid,
+              lo_prj_handler->on_user_command     FOR go_prj_grid.
+
+    go_prj_grid->set_table_for_first_display(
+      EXPORTING
+        is_layout       = gs_prj_layout
+      CHANGING
+        it_outtab       = gt_bug_prj
+        it_fieldcatalog = gt_prj_fcat
+        ).
+ENDFORM.
+
+FORM build_prj_fieldcat.
+
+  CLEAR gt_prj_fcat.
+
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ZTB_BUG_PROJECT'
+    CHANGING
+      ct_fieldcat      = gt_prj_fcat.
+
+  " Make PROJECT_ID read-only
+  LOOP AT gt_prj_fcat ASSIGNING FIELD-SYMBOL(<fs_fcat>).
+    CASE <fs_fcat>-fieldname.
+      WHEN 'PROJECT_ID'.
+        <fs_fcat>-edit = ' '.  " Blank = read-only
+      WHEN OTHERS.
+        <fs_fcat>-edit = 'X'."gv_editable.  " Editable for other fields
+    ENDCASE.
+  ENDLOOP.
+
+ENDFORM.
+
+
+FORM alv_backlog_create.
+  DATA lv_backlog_event TYPE REF TO lcl_alv_backlog.
+
+  CREATE OBJECT go_blog_container EXPORTING container_name = 'ALV_BACKLOG_CONTAINER'.
+  CREATE OBJECT go_blog_grid EXPORTING i_parent = go_blog_container.
+
+  PERFORM build_blog_fcat.
+
+  CLEAR gs_blog_layout.
+  gs_blog_layout-zebra      = abap_true.
+  gs_blog_layout-cwidth_opt = abap_true.
+  gs_blog_layout-edit       = abap_false.
+
+  CREATE OBJECT lv_backlog_event.
+  SET HANDLER:lv_backlog_event->on_toolbar      FOR go_blog_grid,
+              lv_backlog_event->on_user_command FOR go_blog_grid.
+  go_blog_grid->set_table_for_first_display(
+    EXPORTING
+      is_layout       = gs_blog_layout
+    CHANGING
+      it_outtab       = gt_backlog
+      it_fieldcatalog = gt_blog_fcat
+  ).
+
+ENDFORM.
+
+
+FORM refresh_alv_backlog.
+  PERFORM get_backlog USING ztb_bug_backlog-project_id.
+
+  CALL METHOD go_blog_grid->refresh_table_display
+    EXPORTING
+      is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+ENDFORM.
+
+
+FORM build_blog_fcat.
+  CLEAR gt_blog_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ztb_bug_backlog'
+    CHANGING
+      ct_fieldcat      = gt_blog_fcat.
+ENDFORM.
+
+
+FORM alv_team_create.
+  DATA lv_team_event TYPE REF TO lcl_alv_team.
+
+  CREATE OBJECT go_team_container EXPORTING container_name = 'ALV_TEAM_CONTAINER'.
+  CREATE OBJECT go_team_grid EXPORTING i_parent = go_team_container.
+
+  PERFORM build_team_fcat.
+
+  CLEAR gs_team_layout.
+  gs_team_layout-zebra      = abap_true.
+  gs_team_layout-cwidth_opt = abap_true.
+  gs_team_layout-edit       = abap_false.
+
+  CREATE OBJECT lv_team_event.
+  SET HANDLER:lv_team_event->on_toolbar      FOR go_team_grid,
+              lv_team_event->on_user_command FOR go_team_grid.
+  go_team_grid->set_table_for_first_display(
+    EXPORTING
+      is_layout       = gs_team_layout
+    CHANGING
+      it_outtab       = gt_team
+      it_fieldcatalog = gt_team_fcat
+  ).
+
+ENDFORM.
+
+
+FORM refresh_alv_team.
+  PERFORM get_team USING ztb_bug_team-project_id.
+
+  CALL METHOD go_team_grid->refresh_table_display
+    EXPORTING
+      is_stable = VALUE lvc_s_stbl( row = 'X' col = 'X' ).
+
+*  go_team_grid->optimize_col( ).
+ENDFORM.
+
+
+FORM build_team_fcat.
+  CLEAR gt_team_fcat.
+  CALL FUNCTION 'LVC_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_structure_name = 'ztb_bug_team'
+    CHANGING
+      ct_fieldcat      = gt_team_fcat.
+ENDFORM.

@@ -1,0 +1,13 @@
+*&---------------------------------------------------------------------*
+*& Modulpool YFA25SAP24_BUGTRACKING
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+PROGRAM YFA25SAP24_BUGTRACKING.
+
+INCLUDE YFA25SAP24_BUG_TRACKING_T01.
+INCLUDE YFA25SAP24_BUG_TRACKING_C00.
+INCLUDE YFA25SAP24_BUG_TRACKING_F00.
+INCLUDE YFA25SAP24_BUG_TRACKING_O01.
+INCLUDE YFA25SAP24_BUG_TRACKING_I01.
+INCLUDE YFA25SAP24_BUG_TRACKING_F01.
